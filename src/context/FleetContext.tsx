@@ -22,7 +22,6 @@ import {
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
-  buildSampleData,
   DEFAULT_PLACES,
   deriveFleet,
   NEXT_STATUS,
@@ -84,7 +83,6 @@ interface FleetContextValue {
   deleteRecord: (col: CollectionKey, id: string) => Promise<void>;
   advanceTrip: (tripId: string) => Promise<void>;
   addDefaultPlaces: () => Promise<number>;
-  loadSampleRecords: () => Promise<void>;
   importZainNov2026Records: () => Promise<number>;
   removeSampleRecords: () => Promise<void>;
   importFleetData: (incoming: Partial<FleetData>) => Promise<number>;
@@ -527,72 +525,45 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return added;
   }, [data.places, putRecord, session]);
 
-  const loadSampleRecords = useCallback(async () => {
-    if (!session) return;
-    const sample = buildSampleData(session.uid);
-    const totalCount = COLS.reduce((sum, col) => sum + sample[col].length, 0);
-
-    // Update UI and local offline cache immediately
-    setData((prev) => {
-      const next = { ...prev };
-      for (const col of COLS) {
-        const map = new Map<string, FleetData[typeof col][number]>();
-        for (const item of prev[col]) map.set(item.id, item);
-        for (const item of sample[col]) map.set(item.id, item);
-        (next as Record<string, unknown>)[col] = Array.from(map.values());
-      }
-      saveLocalFleet(session.uid, next);
-      return next;
-    });
-    setLastSavedAt(Date.now());
-
-    if (session.mode === 'local') {
-      if (!session.uid.startsWith('loc_')) {
-        for (const col of COLS) {
-          for (const item of sample[col]) {
-            queueOfflineSyncOp(session.uid, col, item.id, 'put');
-          }
-        }
-      }
-      setSyncStatus('saved');
-      window.setTimeout(() => setSyncStatus('local'), 1200);
-      showToast(`Loaded ${totalCount} sample records.`);
-      return;
+  // Collect sample records (marked sample:true or smp-* ID), keeping any place referenced by a real record
+  const findSampleTargets = useCallback((snapshot: FleetData) => {
+    const referencedPlaces = new Set<string>();
+    for (const tr of snapshot.trucks) {
+      if (!tr.sample && !tr.id.startsWith('smp-') && tr.baseId) referencedPlaces.add(tr.baseId);
     }
-
-    setSyncStatus('saving');
-    try {
-      const batch = writeBatch(db);
-      for (const col of COLS) {
-        for (const item of sample[col]) {
-          const { id, ...rest } = item;
-          const clean: Record<string, unknown> = {};
-          Object.entries({ ...rest, ownerId: session.uid }).forEach(([k, v]) => {
-            if (v !== undefined) clean[k] = v;
-          });
-          batch.set(doc(db, 'users', session.uid, col, id), clean);
-        }
+    for (const tp of snapshot.trips) {
+      if (!tp.sample && !tp.id.startsWith('smp-')) {
+        if (tp.fromId) referencedPlaces.add(tp.fromId);
+        if (tp.toId) referencedPlaces.add(tp.toId);
       }
-      await batch.commit();
-      setSyncStatus(navigator.onLine ? 'live' : 'offline-cache');
-      showToast(`Loaded ${totalCount} sample records and synced to your account.`);
-    } catch (error) {
-      setSyncStatus('error');
-      showToast('Could not sync sample records to cloud. Saved on this device.', 'bad');
-      handleFirestoreError(error, OperationType.WRITE, `users/${session.uid}/sample`);
     }
-  }, [session, showToast]);
+    const targets: Array<{ col: CollectionKey; id: string }> = [];
+    for (const col of COLS) {
+      for (const item of snapshot[col] || []) {
+        const isSample = Boolean(item.sample) || item.id.startsWith('smp-');
+        if (!isSample) continue;
+        if (col === 'places' && referencedPlaces.has(item.id)) continue;
+        targets.push({ col, id: item.id });
+      }
+    }
+    return targets;
+  }, []);
 
   const importZainNov2026Records = useCallback(async () => {
     if (!session) return 0;
     const zain = buildZainNov2026Data(session.uid);
     const totalCount = COLS.reduce((sum, col) => sum + (zain[col]?.length || 0), 0);
+    const sampleTargets = findSampleTargets(latestDataRef.current);
+    const sampleKeys = new Set(sampleTargets.map((t) => `${t.col}:${t.id}`));
 
     setData((prev) => {
       const next = { ...prev };
       for (const col of COLS) {
         const map = new Map<string, FleetData[typeof col][number]>();
-        for (const item of prev[col] || []) map.set(item.id, item);
+        for (const item of prev[col] || []) {
+          if (sampleKeys.has(`${col}:${item.id}`)) continue;
+          map.set(item.id, item);
+        }
         for (const item of zain[col] || []) map.set(item.id, item);
         (next as Record<string, unknown>)[col] = Array.from(map.values());
       }
@@ -609,6 +580,7 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (session.mode === 'local') {
       if (!session.uid.startsWith('loc_')) {
+        for (const t of sampleTargets) queueOfflineSyncOp(session.uid, t.col, t.id, 'delete');
         for (const col of COLS) {
           for (const item of zain[col] || []) {
             queueOfflineSyncOp(session.uid, col, item.id, 'put');
@@ -617,13 +589,21 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       setSyncStatus('saved');
       window.setTimeout(() => setSyncStatus('local'), 1200);
-      showToast(`Imported ${totalCount} Zain Al Nojoom records (Nov 2026).`);
+      showToast(
+        sampleTargets.length > 0
+          ? `Removed ${sampleTargets.length} sample records and loaded ${totalCount} real Zain Nov 2026 records.`
+          : `Imported ${totalCount} Zain Al Nojoom records (Nov 2026).`
+      );
       return totalCount;
     }
 
     setSyncStatus('saving');
     try {
-      const ops: Array<{ col: CollectionKey; id: string; clean: Record<string, unknown> }> = [];
+      const ops: Array<
+        | { kind: 'delete'; col: CollectionKey; id: string }
+        | { kind: 'set'; col: CollectionKey; id: string; clean: Record<string, unknown> }
+      > = [];
+      for (const t of sampleTargets) ops.push({ kind: 'delete', col: t.col, id: t.id });
       for (const col of COLS) {
         for (const item of zain[col] || []) {
           const { id, ...rest } = item;
@@ -631,7 +611,7 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           Object.entries({ ...rest, ownerId: session.uid }).forEach(([k, v]) => {
             if (v !== undefined) clean[k] = v;
           });
-          ops.push({ col, id, clean });
+          ops.push({ kind: 'set', col, id, clean });
         }
       }
       // Firestore writeBatch limit is 500 ops; chunk in batches of 400
@@ -639,110 +619,217 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const batch = writeBatch(db);
         const chunk = ops.slice(i, i + 400);
         for (const op of chunk) {
-          batch.set(doc(db, 'users', session.uid, op.col, op.id), op.clean);
+          const ref = doc(db, 'users', session.uid, op.col, op.id);
+          if (op.kind === 'delete') batch.delete(ref);
+          else batch.set(ref, op.clean);
         }
         await batch.commit();
       }
       setSyncStatus(navigator.onLine ? 'live' : 'offline-cache');
-      showToast(`Imported ${totalCount} Zain Al Nojoom records (Nov 2026) and synced.`);
+      showToast(
+        sampleTargets.length > 0
+          ? `Removed ${sampleTargets.length} sample records and synced ${totalCount} real Zain Nov 2026 records.`
+          : `Imported ${totalCount} Zain Al Nojoom records (Nov 2026) and synced.`
+      );
       return totalCount;
     } catch (error) {
       setSyncStatus('error');
-      showToast('Zain Nov 2026 data saved on this device. Cloud sync will retry.', 'bad');
+      showToast('Real Zain Nov 2026 data saved on this device. Cloud sync will retry.', 'bad');
       console.warn('Zain import sync warning:', error);
       return totalCount;
     }
-  }, [session, showToast]);
+  }, [findSampleTargets, session, showToast]);
 
-  // Auto-import Zain Al Nojoom Nov 2026 dataset once per user account (and safely upgrade v1 → v2 without overwriting user edits)
+  // One-time automatic migration (v3): purge all sample records and ensure real Zain Nov 2026 PDF records exist
   const autoImportAttemptedRef = useRef<string>('');
   useEffect(() => {
     if (!session || !ready) return;
     if (syncStatus === 'error') return;
     const uid = session.uid;
     if (autoImportAttemptedRef.current === uid) return;
-    let hasV2 = false;
-    let hasV1 = false;
+    let hasV3 = false;
     try {
-      hasV2 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
-      hasV1 = Boolean(localStorage.getItem(`zain_nov2026_loaded_v1_${uid}`));
+      hasV3 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
     } catch {
       return;
     }
-    if (hasV2) {
+    if (hasV3) {
       autoImportAttemptedRef.current = uid;
       return;
     }
     autoImportAttemptedRef.current = uid;
-    if (!hasV1) {
+
+    const current = latestDataRef.current;
+    const sampleTargets = findSampleTargets(current);
+    const zain = buildZainNov2026Data(uid);
+    const hasAnyRealZain =
+      current.trips.some((x) => x.id.startsWith('zn_trip_')) ||
+      current.trucks.some((x) => x.id.startsWith('zn_tr_'));
+
+    if (!hasAnyRealZain) {
       void importZainNov2026Records();
       return;
     }
-    // Safe additive upgrade from v1 → v2: enrich structured locations & add missing Sheet link / summary docs only
-    const zain = buildZainNov2026Data(uid);
-    void (async () => {
-      try {
-        for (const pl of zain.places) {
-          const cur = data.places.find((x) => x.id === pl.id);
-          if (!cur || (pl.mapUrl && !cur.mapUrl)) {
-            const { id: _curId, ownerId: _curOwner, ...curRest } = cur || ({} as Partial<typeof pl>);
-            const { id: _plId, ownerId: _plOwner, ...plRest } = pl;
-            await putRecord('places', pl.id, {
-              ...curRest,
-              ...plRest,
-              notes: cur?.notes || pl.notes,
-              createdAt: cur?.createdAt || pl.createdAt,
-              updatedAt: Date.now(),
-            });
-          }
-        }
-        for (const docItem of zain.documents) {
-          const exists = (data.documents || []).some((x) => x.id === docItem.id);
-          if (!exists || docItem.id === 'zn_doc_incentive') {
-            await putRecord('documents', docItem.id, {
-              title: docItem.title,
-              category: docItem.category,
-              kind: docItem.kind,
-              mimeType: docItem.mimeType,
-              fileName: docItem.fileName,
-              url: docItem.url,
-              textContent: docItem.textContent,
-              notes: docItem.notes,
-              createdAt: docItem.createdAt,
-              updatedAt: docItem.updatedAt || Date.now(),
-            });
-          }
-        }
-        // Enrich p1 driver notes on trucks 5257 GTA and 8617 GTA if not yet present
-        for (const trId of ['zn_tr_5257', 'zn_tr_8617']) {
-          const curTr = data.trucks.find((x) => x.id === trId);
-          const freshTr = zain.trucks.find((x) => x.id === trId);
-          if (curTr && freshTr && !curTr.notes.includes('Dashboard sheet (p1)')) {
-            const { id: _trId, ownerId: _trOwner, ...trRest } = curTr;
-            await putRecord('trucks', trId, {
-              ...trRest,
-              notes: freshTr.notes,
-              updatedAt: Date.now(),
-            });
-          }
-        }
-        localStorage.setItem(ZAIN_NOV_2026_IMPORT_FLAG + uid, '1');
-        showToast('Updated Zain Al Nojoom locations and Apr–Oct 2026 sheet links.');
-      } catch {
-        // Retry next session if offline/transient error
-      }
-    })();
-  }, [data.documents, data.places, data.trucks, importZainNov2026Records, putRecord, ready, session, showToast, syncStatus]);
 
-  const removeSampleRecords = useCallback(async () => {
+    // Safe cleanup + additive sync: remove sample records, insert missing real PDF records, enrich structured locations/docs/driver notes without overwriting edited trips
+    const sampleKeys = new Set(sampleTargets.map((t) => `${t.col}:${t.id}`));
+    const putOps: Array<{ col: CollectionKey; id: string; record: Record<string, unknown> }> = [];
     for (const col of COLS) {
-      const samples = data[col].filter((x) => x.sample);
-      for (const s of samples) {
-        await deleteRecord(col, s.id);
+      for (const item of zain[col] || []) {
+        const cur = (current[col] || []).find((x) => x.id === item.id);
+        if (!cur) {
+          putOps.push({ col, id: item.id, record: item as unknown as Record<string, unknown> });
+        } else if (col === 'places') {
+          const curPl = cur as Place;
+          const freshPl = item as Place;
+          if (freshPl.mapUrl && !curPl.mapUrl) {
+            putOps.push({
+              col: 'places',
+              id: item.id,
+              record: {
+                ...curPl,
+                ...freshPl,
+                notes: curPl.notes || freshPl.notes,
+                createdAt: curPl.createdAt || freshPl.createdAt,
+                updatedAt: Date.now(),
+              },
+            });
+          }
+        } else if (col === 'documents' && item.id === 'zn_doc_incentive') {
+          putOps.push({
+            col: 'documents',
+            id: item.id,
+            record: { ...item, updatedAt: Date.now() },
+          });
+        } else if (col === 'trucks' && (item.id === 'zn_tr_5257' || item.id === 'zn_tr_8617')) {
+          const curTr = cur as FleetData['trucks'][number];
+          const freshTr = item as FleetData['trucks'][number];
+          if (!curTr.notes.includes('Dashboard sheet (p1)')) {
+            putOps.push({
+              col: 'trucks',
+              id: item.id,
+              record: { ...curTr, notes: freshTr.notes, updatedAt: Date.now() },
+            });
+          }
+        }
       }
     }
-    showToast('Sample records removed.');
-  }, [data, deleteRecord, showToast]);
+
+    if (sampleTargets.length === 0 && putOps.length === 0) {
+      try {
+        localStorage.setItem(ZAIN_NOV_2026_IMPORT_FLAG + uid, '1');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    void (async () => {
+      setData((prev) => {
+        const next = { ...prev };
+        for (const col of COLS) {
+          const map = new Map<string, FleetData[typeof col][number]>();
+          for (const item of prev[col] || []) {
+            if (sampleKeys.has(`${col}:${item.id}`)) continue;
+            map.set(item.id, item);
+          }
+          for (const op of putOps) {
+            if (op.col !== col) continue;
+            map.set(op.id, op.record as unknown as FleetData[typeof col][number]);
+          }
+          (next as Record<string, unknown>)[col] = Array.from(map.values());
+        }
+        saveLocalFleet(uid, next);
+        return next;
+      });
+      setLastSavedAt(Date.now());
+
+      if (session.mode === 'local') {
+        if (!uid.startsWith('loc_')) {
+          for (const t of sampleTargets) queueOfflineSyncOp(uid, t.col, t.id, 'delete');
+          for (const op of putOps) queueOfflineSyncOp(uid, op.col, op.id, 'put');
+        }
+      } else {
+        try {
+          const ops: Array<
+            | { kind: 'delete'; col: CollectionKey; id: string }
+            | { kind: 'set'; col: CollectionKey; id: string; clean: Record<string, unknown> }
+          > = [];
+          for (const t of sampleTargets) ops.push({ kind: 'delete', col: t.col, id: t.id });
+          for (const op of putOps) {
+            const clean: Record<string, unknown> = {};
+            Object.entries({ ...op.record, ownerId: uid }).forEach(([k, v]) => {
+              if (v !== undefined && k !== 'id') clean[k] = v;
+            });
+            ops.push({ kind: 'set', col: op.col, id: op.id, clean });
+          }
+          for (let i = 0; i < ops.length; i += 400) {
+            const batch = writeBatch(db);
+            for (const op of ops.slice(i, i + 400)) {
+              const ref = doc(db, 'users', uid, op.col, op.id);
+              if (op.kind === 'delete') batch.delete(ref);
+              else batch.set(ref, op.clean);
+            }
+            await batch.commit();
+          }
+        } catch (err) {
+          console.warn('v3 sample cleanup sync deferred:', err);
+        }
+      }
+      try {
+        localStorage.setItem(ZAIN_NOV_2026_IMPORT_FLAG + uid, '1');
+      } catch {
+        // ignore
+      }
+      if (sampleTargets.length > 0) {
+        showToast(
+          `Removed ${sampleTargets.length} sample records. Only real Zain Al Nojoom PDF data remains.`
+        );
+      } else {
+        showToast('Updated Zain Al Nojoom real PDF records and sheet links.');
+      }
+    })();
+  }, [findSampleTargets, importZainNov2026Records, ready, session, showToast, syncStatus]);
+
+  const removeSampleRecords = useCallback(async () => {
+    if (!session) return;
+    const sampleTargets = findSampleTargets(latestDataRef.current);
+    if (sampleTargets.length === 0) {
+      showToast('No sample records found.');
+      return;
+    }
+    const sampleKeys = new Set(sampleTargets.map((t) => `${t.col}:${t.id}`));
+    setData((prev) => {
+      const next = { ...prev };
+      for (const col of COLS) {
+        (next as Record<string, unknown>)[col] = (prev[col] || []).filter(
+          (x) => !sampleKeys.has(`${col}:${x.id}`)
+        );
+      }
+      saveLocalFleet(session.uid, next);
+      return next;
+    });
+    setLastSavedAt(Date.now());
+    if (session.mode === 'local') {
+      if (!session.uid.startsWith('loc_')) {
+        for (const t of sampleTargets) queueOfflineSyncOp(session.uid, t.col, t.id, 'delete');
+      }
+      showToast(`Removed ${sampleTargets.length} sample records.`);
+      return;
+    }
+    try {
+      for (let i = 0; i < sampleTargets.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const t of sampleTargets.slice(i, i + 400)) {
+          batch.delete(doc(db, 'users', session.uid, t.col, t.id));
+        }
+        await batch.commit();
+      }
+      showToast(`Removed ${sampleTargets.length} sample records.`);
+    } catch {
+      showToast('Removed locally. Cloud sync will retry.', 'bad');
+    }
+  }, [findSampleTargets, session, showToast]);
 
   const importFleetData = useCallback(
     async (incoming: Partial<FleetData>) => {
@@ -850,7 +937,6 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteRecord,
         advanceTrip,
         addDefaultPlaces,
-        loadSampleRecords,
         importZainNov2026Records,
         removeSampleRecords,
         importFleetData,

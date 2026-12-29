@@ -279,3 +279,51 @@ export type SyncStatus =
   | 'saving'
   | 'saved'
   | 'error';
+
+export interface DesktopUpdateMeta {
+  version: string;
+  buildId: string;
+  shortSha: string;
+  builtAt: string;
+  notes?: string;
+  zipUrl?: string;
+}
+
+export interface DesktopAppInfo {
+  version: string;
+  buildId: string;
+  shortSha: string;
+  builtAt: string;
+  notes?: string;
+  githubRepo?: string;
+  updateChannel?: string;
+  hasLiveBundle?: boolean;
+  updateAvailable?: boolean;
+  remoteUpdate?: DesktopUpdateMeta | null;
+}
+
+export interface DesktopUpdateEvent {
+  status: 'available' | 'up-to-date' | 'downloading' | 'applying' | 'error';
+  progress?: number;
+  message?: string;
+  remote?: DesktopUpdateMeta | null;
+}
+
+export interface ZainDesktopBridge {
+  isDesktop: boolean;
+  getInfo: () => Promise<DesktopAppInfo>;
+  checkForUpdates: () => Promise<{
+    status: 'available' | 'up-to-date' | 'downloading' | 'not-configured' | 'error';
+    remote?: DesktopUpdateMeta | null;
+    message?: string;
+  }>;
+  applyUpdate: () => Promise<{ ok: boolean; message?: string }>;
+  onUpdateStatus: (callback: (payload: DesktopUpdateEvent) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    zainDesktop?: ZainDesktopBridge;
+  }
+}
+

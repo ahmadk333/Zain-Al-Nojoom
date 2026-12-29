@@ -10,6 +10,63 @@ permissions:
   contents: write
 
 jobs:
+  # Fast live-update bundle (~30s): notifies already-installed PC software with zero reinstall needed
+  build-web-update:
+    runs-on: ubuntu-latest
+    env:
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web app dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build web app (dist/)
+        run: npm run build
+
+      - name: Stamp version manifest & package live update zip
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+            const pkg = JSON.parse(fs.readFileSync("desktop/package.json", "utf8"));
+            let notes = "";
+            try { notes = execSync("git log -1 --pretty=%s", { encoding: "utf8" }).trim(); } catch {}
+            const meta = {
+              version: pkg.version || "1.0.0",
+              buildId: process.env.GITHUB_SHA || String(Date.now()),
+              shortSha: (process.env.GITHUB_SHA || "").slice(0, 7),
+              builtAt: new Date().toISOString(),
+              notes: notes.slice(0, 140),
+              zipUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/web-update-latest/zain-web-update.zip`
+            };
+            fs.writeFileSync("dist/version.json", JSON.stringify(meta, null, 2), "utf8");
+            fs.writeFileSync("latest-web-version.json", JSON.stringify(meta, null, 2), "utf8");
+          '
+          (cd dist && zip -r -q ../zain-web-update.zip .)
+          ls -lh latest-web-version.json zain-web-update.zip
+
+      - name: Publish live update feed to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: web-update-latest
+          name: Zain Al Nojoom Live Update Feed
+          body: |
+            Automatic in-app update feed for installed Zain Al Nojoom desktop software.
+            Users already installed receive an **Update available** popup inside the software automatically — no need to reinstall the `.exe`.
+          files: |
+            latest-web-version.json
+            zain-web-update.zip
+          make_latest: 'false'
+
   build-windows:
     runs-on: windows-latest
     env:
@@ -39,7 +96,7 @@ jobs:
       - name: Build web app (dist/)
         run: npm run build
 
-      - name: Stage app bundle & icon for Electron
+      - name: Stage app bundle, version manifest, updater config & icon for Electron
         shell: pwsh
         run: |
           if (Test-Path desktop/app-dist) { Remove-Item -Recurse -Force desktop/app-dist }
@@ -50,9 +107,26 @@ jobs:
           if (Test-Path public/pwa-512x512.png) {
             Copy-Item -Force public/pwa-512x512.png desktop/icon.png
           }
-          if (-not (Test-Path desktop/desktop-config.json)) {
-            node -e "require('fs').writeFileSync('desktop/desktop-config.json', '{}', 'utf8')"
-          }
+          node -e "
+            const fs = require('fs');
+            const { execSync } = require('child_process');
+            const pkg = JSON.parse(fs.readFileSync('desktop/package.json', 'utf8'));
+            let notes = '';
+            try { notes = execSync('git log -1 --pretty=%s', { encoding: 'utf8' }).trim(); } catch {}
+            const meta = {
+              version: pkg.version || '1.0.0',
+              buildId: process.env.GITHUB_SHA || String(Date.now()),
+              shortSha: (process.env.GITHUB_SHA || '').slice(0, 7),
+              builtAt: new Date().toISOString(),
+              notes: notes.slice(0, 140)
+            };
+            fs.writeFileSync('desktop/app-dist/version.json', JSON.stringify(meta, null, 2), 'utf8');
+            const cfg = {
+              githubRepo: process.env.GITHUB_REPOSITORY || '',
+              updateChannel: 'web-update-latest'
+            };
+            fs.writeFileSync('desktop/desktop-config.json', JSON.stringify(cfg, null, 2), 'utf8');
+          "
 
       - name: Install Electron builder dependencies
         working-directory: desktop
@@ -80,8 +154,10 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Zain Al Nojoom {0}', github.ref_name) || 'Zain Al Nojoom Desktop Software (Latest)' }}
           body: |
-            Download either Windows executable below:
+            Download either Windows executable below (with built-in automatic GitHub updates):
             - **Zain-Al-Nojoom-Setup-1.0.0-x64.exe** — Full Windows installer (creates Desktop & Start Menu shortcuts)
             - **Zain-Al-Nojoom-Portable-1.0.0-x64.exe** — Portable standalone app (no installation required)
+
+            After installing this version once, future changes pushed to GitHub automatically notify the software with an **Update available** popup — no reinstalling needed!
           files: desktop/release/*.exe
           make_latest: 'true'

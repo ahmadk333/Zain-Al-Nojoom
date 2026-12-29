@@ -31,6 +31,10 @@ const ROLES: UserRole[] = ['Owner', 'Fleet Manager', 'Dispatcher', 'Driver Coord
 interface AccountViewProps {
   updateAvailable?: boolean;
   updateCheckStatus?: UpdateCheckStatus;
+  updateVersionLabel?: string;
+  updateNotes?: string;
+  updateProgress?: number;
+  updateError?: string;
   onCheckForUpdates?: () => Promise<'offline' | 'up-to-date' | 'available' | 'error'>;
   onApplyUpdate?: () => Promise<void>;
 }
@@ -38,6 +42,10 @@ interface AccountViewProps {
 export const AccountView: React.FC<AccountViewProps> = ({
   updateAvailable = false,
   updateCheckStatus = 'idle',
+  updateVersionLabel = '',
+  updateNotes = '',
+  updateProgress = 0,
+  updateError = '',
   onCheckForUpdates,
   onApplyUpdate,
 }) => {
@@ -59,7 +67,6 @@ export const AccountView: React.FC<AccountViewProps> = ({
     theme,
     toggleTheme,
     addDefaultPlaces,
-    loadSampleRecords,
     importZainNov2026Records,
     removeSampleRecords,
     importFleetData,
@@ -223,8 +230,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
     }
   };
 
-  const hasSample = (['trucks', 'drivers', 'containers', 'places', 'trips', 'ledger'] as const).some((col) =>
-    data[col].some((x) => x.sample)
+  const hasSample = (['trucks', 'drivers', 'containers', 'places', 'trips', 'ledger', 'documents'] as const).some((col) =>
+    data[col].some((x) => x.sample || x.id.startsWith('smp-'))
   );
   const localMigrationCount = session?.mode === 'cloud' ? getLocalMigrationCount() : 0;
 
@@ -772,31 +779,60 @@ export const AccountView: React.FC<AccountViewProps> = ({
         {/* Software Updates (no reinstalling required!) */}
         <div className="rounded-md border border-[var(--line)] bg-[var(--surface-2)]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <h4 className="font-display text-base font-semibold uppercase tracking-wide text-[var(--ink)]">
-              Software Updates
-            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="font-display text-base font-semibold uppercase tracking-wide text-[var(--ink)]">
+                Software Updates
+              </h4>
+              {updateVersionLabel && (
+                <span className="font-mono-tab text-[11px] font-semibold text-[var(--ink-2)]">
+                  {updateVersionLabel}
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-xs text-[var(--ink-2)] leading-relaxed">
-              {updateAvailable
-                ? 'A new update is ready to install right now — no need to download a ZIP or reinstall.'
-                : updateCheckStatus === 'up-to-date'
-                  ? 'Your software is up to date. When internet is connected, new updates notify you here automatically.'
-                  : 'Installed PC and mobile apps notify you automatically when a new version is published — just click Update.'}
+              {updateCheckStatus === 'applying'
+                ? 'Applying update and reloading… all your data stays intact.'
+                : updateCheckStatus === 'downloading'
+                  ? `Downloading update from GitHub… ${updateProgress}%`
+                  : updateAvailable
+                    ? `A new update is ready${updateNotes ? `: "${updateNotes}"` : ''} — click Update now with no reinstalling.`
+                    : updateCheckStatus === 'error' && updateError
+                      ? updateError
+                      : updateCheckStatus === 'up-to-date'
+                        ? 'Your software is up to date. Every push to GitHub checks automatically when online.'
+                        : 'Installed PC and mobile apps check GitHub automatically and notify you when a new version is ready — just click Update.'}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             {updateAvailable && onApplyUpdate ? (
               <button
                 type="button"
+                disabled={updateCheckStatus === 'downloading' || updateCheckStatus === 'applying'}
                 onClick={() => void onApplyUpdate()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
-                <RefreshCw size={14} />
-                Update now
+                <RefreshCw
+                  size={14}
+                  className={
+                    updateCheckStatus === 'downloading' || updateCheckStatus === 'applying'
+                      ? 'animate-spin'
+                      : ''
+                  }
+                />
+                {updateCheckStatus === 'applying'
+                  ? 'Applying…'
+                  : updateCheckStatus === 'downloading'
+                    ? `Updating ${updateProgress}%`
+                    : 'Update now'}
               </button>
             ) : (
               <button
                 type="button"
-                disabled={updateCheckStatus === 'checking'}
+                disabled={
+                  updateCheckStatus === 'checking' ||
+                  updateCheckStatus === 'downloading' ||
+                  updateCheckStatus === 'applying'
+                }
                 onClick={() => void handleCheckUpdates()}
                 className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap disabled:opacity-60"
               >
@@ -993,22 +1029,14 @@ export const AccountView: React.FC<AccountViewProps> = ({
           >
             Add Saudi cities & ports
           </button>
-          {hasSample ? (
+          {hasSample && (
             <button
               type="button"
               onClick={() => void removeSampleRecords()}
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bad)] px-3.5 py-2 text-xs font-medium text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
             >
               <Trash2 size={14} />
-              Remove sample records
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void loadSampleRecords()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-3.5 py-2 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
-            >
-              Load sample records
+              Remove leftover sample records
             </button>
           )}
         </div>

@@ -100,44 +100,68 @@ const MainShell: React.FC = () => {
     window.setTimeout(() => setJustSaved(false), 1800);
   };
 
+  const isUpdatingNow =
+    appUpdate.checkStatus === 'downloading' || appUpdate.checkStatus === 'applying';
   const updateBanner = appUpdate.showUpdateBanner ? (
     <div
       role="status"
       className="no-print fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-lg border border-[var(--accent)] bg-[var(--surface)] p-3.5 text-[var(--ink)] shadow-xl"
     >
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
-        <RefreshCw size={16} />
+        <RefreshCw size={16} className={isUpdatingNow ? 'animate-spin' : ''} />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold leading-tight">Update available</p>
-        <p className="mt-0.5 text-xs text-[var(--ink-2)]">
-          A new version of {branding.appName || 'Zain Al Nojoom'} is ready. Click update to apply the latest changes without reinstalling.
+        <p className="text-sm font-semibold leading-tight">
+          {appUpdate.checkStatus === 'applying'
+            ? 'Applying update…'
+            : appUpdate.checkStatus === 'downloading'
+              ? `Downloading update… ${appUpdate.downloadProgress}%`
+              : `Update available${appUpdate.updateTag ? ` (${appUpdate.updateTag})` : ''}`}
         </p>
-        <div className="mt-2.5 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void appUpdate.applyUpdate()}
-            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
-          >
-            Update now
-          </button>
-          <button
-            type="button"
-            onClick={appUpdate.dismissUpdate}
-            className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
-          >
-            Later
-          </button>
-        </div>
+        <p className="mt-0.5 text-xs text-[var(--ink-2)]">
+          {isUpdatingNow
+            ? 'Your trips, documents, and saved data stay completely safe. The app will reload automatically.'
+            : appUpdate.updateNotes
+              ? `${appUpdate.updateNotes} — Click Update now to apply without reinstalling.`
+              : `A new version of ${branding.appName || 'Zain Al Nojoom'} is ready. Click update to apply the latest changes without reinstalling.`}
+        </p>
+        {isUpdatingNow && (
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+            <div
+              className="h-full bg-[var(--accent)] transition-all duration-200"
+              style={{ width: `${Math.max(8, appUpdate.downloadProgress)}%` }}
+            />
+          </div>
+        )}
+        {!isUpdatingNow && (
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void appUpdate.applyUpdate()}
+              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+            >
+              Update now
+            </button>
+            <button
+              type="button"
+              onClick={appUpdate.dismissUpdate}
+              className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
+            >
+              Later
+            </button>
+          </div>
+        )}
       </div>
-      <button
-        type="button"
-        onClick={appUpdate.dismissUpdate}
-        aria-label="Dismiss update notification"
-        className="text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-      >
-        <X size={15} />
-      </button>
+      {!isUpdatingNow && (
+        <button
+          type="button"
+          onClick={appUpdate.dismissUpdate}
+          aria-label="Dismiss update notification"
+          className="text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <X size={15} />
+        </button>
+      )}
     </div>
   ) : null;
 
@@ -315,6 +339,10 @@ const MainShell: React.FC = () => {
             <AccountView
               updateAvailable={appUpdate.updateAvailable}
               updateCheckStatus={appUpdate.checkStatus}
+              updateVersionLabel={appUpdate.versionLabel}
+              updateNotes={appUpdate.updateNotes}
+              updateProgress={appUpdate.downloadProgress}
+              updateError={appUpdate.updateError}
               onCheckForUpdates={appUpdate.checkForUpdates}
               onApplyUpdate={appUpdate.applyUpdate}
             />

@@ -14,9 +14,9 @@ import { normCont, round2 } from './fleet';
  * Complete November 2026 operational dataset extracted verbatim from
  * Zain_Nov_2026_a69d3ce2.pdf (9 trucks, 9 drivers, 12 places/locations,
  * 29 trips including 12 combined/secondary-container trips, 34 petty cash
- * expenses totaling 8,941.00 SAR, and 5 company document records).
+ * expenses totaling 8,941.00 SAR, and 13 company document records).
  */
-export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_loaded_v2_';
+export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_real_v3_';
 
 function dmyToTs(dmy: string): number {
   const [d, m, y] = dmy.split('/').map(Number);

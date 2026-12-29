@@ -39,13 +39,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     ready,
     advanceTrip,
     addDefaultPlaces,
-    loadSampleRecords,
+    importZainNov2026Records,
     getLocalMigrationCount,
     syncLocalToCloud,
     showToast,
   } = useFleet();
   const [, setTick] = useState(0);
-  const [loadingSample, setLoadingSample] = useState(false);
+  const [loadingPdf, setLoadingPdf] = useState(false);
 
   // Refresh dwell durations every minute
   useEffect(() => {
@@ -80,25 +80,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   if (isEmpty) {
     const localCount = session?.mode === 'cloud' ? getLocalMigrationCount() : 0;
-    const handleLoadSample = async () => {
-      setLoadingSample(true);
+    const handleLoadRealData = async () => {
+      setLoadingPdf(true);
       try {
-        await loadSampleRecords();
+        await importZainNov2026Records();
       } catch {
-        showToast('Could not finish loading sample records. Please try again.', 'bad');
+        showToast('Could not finish loading Zain Nov 2026 PDF records. Please try again.', 'bad');
       } finally {
-        setLoadingSample(false);
+        setLoadingPdf(false);
       }
     };
     const handleSyncLocal = async () => {
-      setLoadingSample(true);
+      setLoadingPdf(true);
       try {
         const count = await syncLocalToCloud();
         showToast(`Synced ${count} previous records into your account.`);
       } catch {
         showToast('Could not sync previous records right now.', 'bad');
       } finally {
-        setLoadingSample(false);
+        setLoadingPdf(false);
       }
     };
     return (
@@ -118,27 +118,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <button
               type="button"
-              disabled={loadingSample}
+              disabled={loadingPdf}
               onClick={() => void handleSyncLocal()}
               className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer disabled:opacity-60"
             >
-              {loadingSample ? 'Syncing…' : `Restore ${localCount} records`}
+              {loadingPdf ? 'Syncing…' : `Restore ${localCount} records`}
             </button>
           </div>
         )}
 
         <div className="mt-5 rounded-md border border-[var(--line)] bg-[var(--surface-2)]/50 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-[var(--ink-2)]">
-            <strong className="block text-sm text-[var(--ink)]">Load previous sample data</strong>
-            <span>6 trucks, 5 drivers, 4 containers, 25 Saudi cities &amp; ports, 5 trips (diesel, maintenance, payments), and 5 Sales &amp; Cost entries.</span>
+            <strong className="block text-sm text-[var(--ink)]">Load Zain Al Nojoom Nov 2026 PDF data</strong>
+            <span>9 trucks, 9 drivers, 12 places &amp; customer locations, 29 trips, 34 petty cash expenses (8,941 SAR), and 13 company documents &amp; Google Sheet links.</span>
           </div>
           <button
             type="button"
-            disabled={loadingSample}
-            onClick={() => void handleLoadSample()}
+            disabled={loadingPdf}
+            onClick={() => void handleLoadRealData()}
             className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
-            {loadingSample ? 'Loading…' : 'Load sample data'}
+            {loadingPdf ? 'Loading…' : 'Load real PDF data'}
           </button>
         </div>
 
@@ -177,7 +177,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
         <p className="mt-4 text-xs text-[var(--ink-2)]">
-          Sample records are clearly labelled and can be removed in one click from Settings.
+          All changes save automatically both online and offline.
         </p>
       </section>
     );
