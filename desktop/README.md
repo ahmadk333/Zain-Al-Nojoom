@@ -8,8 +8,8 @@ This repository automatically builds installable **Windows desktop software** us
 3. Click the latest **Build Zain Al Nojoom Desktop Software** workflow run (wait ~2–3 minutes until it turns green).
 4. Scroll down to **Artifacts** and download **Zain-Al-Nojoom-Windows-Software**.
 5. Unzip it and run either:
-   - **`Zain Al Nojoom-1.0.0-x64-nsis.exe`** — full Windows installer (Desktop & Start Menu shortcuts)
-   - **`Zain Al Nojoom-1.0.0-x64-portable.exe`** — standalone portable app (no install needed)
+   - **`Zain-Al-Nojoom-Setup-1.0.0-x64.exe`** — full Windows installer (Desktop & Start Menu shortcuts)
+   - **`Zain-Al-Nojoom-Portable-1.0.0-x64.exe`** — standalone portable app (no install needed)
 
 ## 2. Optional: Live Online Updates Inside the Installed Software
 By default, the desktop app runs completely offline from its built-in bundle and still syncs your data to Firebase whenever internet is available.

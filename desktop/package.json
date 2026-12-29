@@ -37,15 +37,18 @@
           "target": "portable",
           "arch": ["x64"]
         }
-      ],
-      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Zain Al Nojoom"
+      "shortcutName": "Zain Al Nojoom",
+      "artifactName": "Zain-Al-Nojoom-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Zain-Al-Nojoom-Portable-${version}-${arch}.${ext}"
     },
     "mac": {
       "icon": "icon.png",

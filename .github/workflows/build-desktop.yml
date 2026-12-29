@@ -12,10 +12,21 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Enable Windows Developer Mode (allows symlinks for electron-builder)
+        shell: pwsh
+        run: |
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
+          if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+          Set-ItemProperty -Path $key -Name "AllowDevelopmentWithoutDevLicense" -Value 1 -Type DWord
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -33,11 +44,14 @@ jobs:
         run: |
           if (Test-Path desktop/app-dist) { Remove-Item -Recurse -Force desktop/app-dist }
           Copy-Item -Recurse dist desktop/app-dist
+          if (-not (Test-Path desktop/app-dist/index.html)) {
+            throw "dist/index.html was not copied into desktop/app-dist"
+          }
           if (Test-Path public/pwa-512x512.png) {
             Copy-Item -Force public/pwa-512x512.png desktop/icon.png
           }
           if (-not (Test-Path desktop/desktop-config.json)) {
-            '{}' | Set-Content -Path desktop/desktop-config.json -Encoding UTF8
+            node -e "require('fs').writeFileSync('desktop/desktop-config.json', '{}', 'utf8')"
           }
 
       - name: Install Electron builder dependencies
@@ -46,9 +60,11 @@ jobs:
 
       - name: Build Windows Installer & Portable EXE
         working-directory: desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run dist:win
+
+      - name: List built executables
+        shell: pwsh
+        run: Get-ChildItem -Path desktop/release
 
       - name: Upload Windows software artifact
         uses: actions/upload-artifact@v4
