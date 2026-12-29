@@ -654,24 +654,85 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [session, showToast]);
 
-  // Auto-import Zain Al Nojoom Nov 2026 dataset once per user account
+  // Auto-import Zain Al Nojoom Nov 2026 dataset once per user account (and safely upgrade v1 → v2 without overwriting user edits)
   const autoImportAttemptedRef = useRef<string>('');
   useEffect(() => {
     if (!session || !ready) return;
     if (syncStatus === 'error') return;
     const uid = session.uid;
     if (autoImportAttemptedRef.current === uid) return;
+    let hasV2 = false;
+    let hasV1 = false;
     try {
-      if (localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid)) {
-        autoImportAttemptedRef.current = uid;
-        return;
-      }
+      hasV2 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
+      hasV1 = Boolean(localStorage.getItem(`zain_nov2026_loaded_v1_${uid}`));
     } catch {
       return;
     }
+    if (hasV2) {
+      autoImportAttemptedRef.current = uid;
+      return;
+    }
     autoImportAttemptedRef.current = uid;
-    void importZainNov2026Records();
-  }, [importZainNov2026Records, ready, session, syncStatus]);
+    if (!hasV1) {
+      void importZainNov2026Records();
+      return;
+    }
+    // Safe additive upgrade from v1 → v2: enrich structured locations & add missing Sheet link / summary docs only
+    const zain = buildZainNov2026Data(uid);
+    void (async () => {
+      try {
+        for (const pl of zain.places) {
+          const cur = data.places.find((x) => x.id === pl.id);
+          if (!cur || (pl.mapUrl && !cur.mapUrl)) {
+            const { id: _curId, ownerId: _curOwner, ...curRest } = cur || ({} as Partial<typeof pl>);
+            const { id: _plId, ownerId: _plOwner, ...plRest } = pl;
+            await putRecord('places', pl.id, {
+              ...curRest,
+              ...plRest,
+              notes: cur?.notes || pl.notes,
+              createdAt: cur?.createdAt || pl.createdAt,
+              updatedAt: Date.now(),
+            });
+          }
+        }
+        for (const docItem of zain.documents) {
+          const exists = (data.documents || []).some((x) => x.id === docItem.id);
+          if (!exists || docItem.id === 'zn_doc_incentive') {
+            await putRecord('documents', docItem.id, {
+              title: docItem.title,
+              category: docItem.category,
+              kind: docItem.kind,
+              mimeType: docItem.mimeType,
+              fileName: docItem.fileName,
+              url: docItem.url,
+              textContent: docItem.textContent,
+              notes: docItem.notes,
+              createdAt: docItem.createdAt,
+              updatedAt: docItem.updatedAt || Date.now(),
+            });
+          }
+        }
+        // Enrich p1 driver notes on trucks 5257 GTA and 8617 GTA if not yet present
+        for (const trId of ['zn_tr_5257', 'zn_tr_8617']) {
+          const curTr = data.trucks.find((x) => x.id === trId);
+          const freshTr = zain.trucks.find((x) => x.id === trId);
+          if (curTr && freshTr && !curTr.notes.includes('Dashboard sheet (p1)')) {
+            const { id: _trId, ownerId: _trOwner, ...trRest } = curTr;
+            await putRecord('trucks', trId, {
+              ...trRest,
+              notes: freshTr.notes,
+              updatedAt: Date.now(),
+            });
+          }
+        }
+        localStorage.setItem(ZAIN_NOV_2026_IMPORT_FLAG + uid, '1');
+        showToast('Updated Zain Al Nojoom locations and Apr–Oct 2026 sheet links.');
+      } catch {
+        // Retry next session if offline/transient error
+      }
+    })();
+  }, [data.documents, data.places, data.trucks, importZainNov2026Records, putRecord, ready, session, showToast, syncStatus]);
 
   const removeSampleRecords = useCallback(async () => {
     for (const col of COLS) {

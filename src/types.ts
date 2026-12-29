@@ -74,6 +74,12 @@ export interface Place extends BaseRecord {
   name: string;
   region: string;
   type: string;
+  customerName?: string;
+  contactPerson?: string;
+  phone?: string;
+  address?: string;
+  mapUrl?: string;
+  sharedBy?: string;
   notes: string;
 }
 

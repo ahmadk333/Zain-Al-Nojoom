@@ -28,7 +28,7 @@ const ROUTE_TITLES: Record<RouteKey, string> = {
   trucks: 'Trucks',
   drivers: 'Drivers',
   containers: 'Containers',
-  places: 'Places',
+  places: 'Places & Locations',
   documents: 'Documents',
   print: 'Print Center',
   account: 'Settings',

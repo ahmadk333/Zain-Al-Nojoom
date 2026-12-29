@@ -313,8 +313,16 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-[var(--line)] bg-[#143042] p-1.5">
-            <Logo size={48} src={branding.logoDataUrl || undefined} alt={branding.appName} />
+          <div className="flex h-16 w-28 items-center justify-center rounded-lg border border-[var(--line)] bg-white p-1.5">
+            {branding.logoDataUrl ? (
+              <img
+                src={branding.logoDataUrl}
+                alt={branding.appName}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <Logo size={48} alt={branding.appName} />
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -974,7 +982,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             onClick={() => void importZainNov2026Records()}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer disabled:opacity-50"
           >
-            Import Zain Nov 2026 data
+            Import / Refresh Zain Nov 2026 data
           </button>
           <button
             type="button"

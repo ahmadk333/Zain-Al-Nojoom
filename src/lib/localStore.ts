@@ -6,10 +6,12 @@ const BRANDING_KEY = 'al_nojoom_branding_v1';
 const DATA_PREFIX = 'al_nojoom_local_data_v1_';
 const DRAFT_PREFIX = 'al_nojoom_draft_v1_';
 
+export const DEFAULT_LOGO_URL = '/assets/aistudio/Zain_background_1_White_1371b4a4.png';
+
 export const DEFAULT_BRANDING: AppBranding = {
   appName: 'Zain Al Nojoom',
   tagline: 'Fleet dispatch & trip register',
-  logoDataUrl: '',
+  logoDataUrl: DEFAULT_LOGO_URL,
   address: '',
   phone: '',
   taxId: '',
@@ -28,10 +30,11 @@ export function loadBranding(): AppBranding {
     const dieselPrice = Number(parsed.defaultDieselPrice);
     const rawName = typeof parsed.appName === 'string' ? parsed.appName.trim() : '';
     const appName = !rawName || rawName === 'Al Nojoom' ? DEFAULT_BRANDING.appName : rawName;
+    const rawLogo = typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl.trim() : '';
     return {
       appName,
       tagline: typeof parsed.tagline === 'string' ? parsed.tagline : DEFAULT_BRANDING.tagline,
-      logoDataUrl: typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl : '',
+      logoDataUrl: rawLogo || DEFAULT_LOGO_URL,
       address: typeof parsed.address === 'string' ? parsed.address : '',
       phone: typeof parsed.phone === 'string' ? parsed.phone : '',
       taxId: typeof parsed.taxId === 'string' ? parsed.taxId : '',

@@ -140,7 +140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const fresh: AppBranding = {
       appName: 'Zain Al Nojoom',
       tagline: 'Fleet dispatch & trip register',
-      logoDataUrl: '',
+      logoDataUrl: '/assets/aistudio/Zain_background_1_White_1371b4a4.png',
       address: '',
       phone: '',
       taxId: '',

@@ -61,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Box,
       count: ready ? data.containers.length : undefined,
     },
-    { key: 'places', label: 'Places', icon: MapPin, count: ready ? data.places.length : undefined },
+    { key: 'places', label: 'Places & Locations', icon: MapPin, count: ready ? data.places.length : undefined },
     { key: 'maintenance', label: 'Maintenance', icon: Wrench },
     { key: 'sales', label: 'Sales & Cost', icon: TrendingUp },
     {
@@ -128,12 +128,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => handleNav('dashboard')}
-            className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none min-w-0"
+            className="flex flex-1 items-center gap-2.5 text-left cursor-pointer focus:outline-none min-w-0"
+            aria-label={branding.appName || 'Zain Al Nojoom'}
           >
-            <Logo size={32} src={branding.logoDataUrl || undefined} alt={branding.appName} className="shrink-0" />
-            <span className="font-display text-2xl font-bold uppercase tracking-[0.07em] leading-none text-white truncate">
-              {branding.appName || 'Zain Al Nojoom'}
-            </span>
+            {branding.logoDataUrl ? (
+              <Logo
+                variant="banner"
+                src={branding.logoDataUrl}
+                alt={branding.appName || 'Zain Al Nojoom Logistics'}
+                className="w-full"
+              />
+            ) : (
+              <>
+                <Logo size={32} alt={branding.appName} className="shrink-0" />
+                <span className="font-display text-2xl font-bold uppercase tracking-[0.07em] leading-none text-white truncate">
+                  {branding.appName || 'Zain Al Nojoom'}
+                </span>
+              </>
+            )}
           </button>
           <button
             type="button"

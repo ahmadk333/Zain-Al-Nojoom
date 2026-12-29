@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Download, FileText, Plus, Printer, Receipt, Search } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, ExternalLink, FileText, MapPin, Phone, Plus, Printer, Receipt, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFleet } from '../context/FleetContext';
 import {
@@ -96,6 +96,24 @@ export const ListView: React.FC<ListViewProps> = ({
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [limitCount, setLimitCount] = useState(100);
+  const [copiedMapId, setCopiedMapId] = useState('');
+
+  const safeMapHref = (raw?: string) => {
+    const trimmed = (raw || '').trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  };
+
+  const handleCopyMap = async (p: Place) => {
+    const text = p.mapUrl || p.address || p.name;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMapId(p.id);
+      showToast('Location link copied.');
+      window.setTimeout(() => setCopiedMapId(''), 1500);
+    } catch {
+      showToast('Could not copy link.', 'bad');
+    }
+  };
 
   // Reset filters when switching tabs
   React.useEffect(() => {
@@ -167,12 +185,15 @@ export const ListView: React.FC<ListViewProps> = ({
         };
       case 'places':
         return {
-          title: 'Places',
-          noun: 'places',
-          addLabel: 'Add place',
-          placeholder: 'Search city, region, port',
+          title: 'Places & Locations',
+          noun: 'locations',
+          addLabel: 'Add location',
+          placeholder: 'Search customer, city, address, contact, phone, shared by',
           filters: [
-            ['', 'All places'],
+            ['', 'All locations'],
+            ['Customer site', 'Customer sites'],
+            ['Warehouse', 'Warehouses & yards'],
+            ['hasMap', 'With Google Maps link'],
             ['standing', 'With trucks standing'],
             ['Port', 'Ports and dry ports'],
             ['City', 'Cities'],
@@ -357,10 +378,28 @@ export const ListView: React.FC<ListViewProps> = ({
       .filter((p) => {
         if (statusFilter === 'standing' && placeStats(p.id, data, derived).standing <= 0)
           return false;
+        if (statusFilter === 'hasMap' && !safeMapHref(p.mapUrl)) return false;
         if (statusFilter === 'Port' && p.type !== 'Port' && p.type !== 'Dry port') return false;
         if (statusFilter === 'City' && p.type !== 'City') return false;
+        if (statusFilter === 'Customer site' && p.type !== 'Customer site') return false;
+        if (statusFilter === 'Warehouse' && p.type !== 'Warehouse') return false;
         if (q) {
-          if (!matchesSearch(q, [p.name, p.region, p.type, p.notes])) return false;
+          if (
+            !matchesSearch(q, [
+              p.name,
+              p.region,
+              p.type,
+              p.customerName,
+              p.contactPerson,
+              p.phone,
+              p.address,
+              p.mapUrl,
+              p.sharedBy,
+              p.notes,
+            ])
+          ) {
+            return false;
+          }
         }
         return true;
       })
@@ -433,10 +472,13 @@ export const ListView: React.FC<ListViewProps> = ({
     } else {
       downloadCsv(
         `zain-al-nojoom-places-${stamp}.csv`,
-        ['Place', 'Region', 'Type', 'Trucks standing', 'Trucks heading there', 'Trips from', 'Trips to', 'Notes'],
+        ['Location', 'Type', 'Region', 'Customer', 'Contact Person', 'Phone', 'Address', 'Google Maps Link', 'Shared By', 'Trucks standing', 'Trucks heading there', 'Trips from', 'Trips to', 'Notes'],
         (filteredRows as Place[]).map((p) => {
           const s = placeStats(p.id, data, derived);
-          return [p.name, p.region, p.type, s.standing, s.heading, s.from, s.to, p.notes];
+          return [
+            p.name, p.type, p.region, p.customerName || '', p.contactPerson || '', p.phone || '',
+            p.address || '', p.mapUrl || '', p.sharedBy || '', s.standing, s.heading, s.from, s.to, p.notes,
+          ];
         })
       );
     }
@@ -657,13 +699,11 @@ export const ListView: React.FC<ListViewProps> = ({
                 )}
                 {kind === 'places' && (
                   <>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap">Place</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap">Region</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap">Type</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap text-right">Standing</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap text-right">Heading there</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap text-right">Trips from</th>
-                    <th className="px-3.5 py-2.5 whitespace-nowrap text-right">Trips to</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Location</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Customer / Contact</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Address / Details</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap">Google Maps</th>
+                    <th className="px-3.5 py-2.5 whitespace-nowrap text-right">Standing / Trips</th>
                     <th className="px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                   </>
                 )}
@@ -989,19 +1029,78 @@ export const ListView: React.FC<ListViewProps> = ({
               {kind === 'places' &&
                 (shownRows as Place[]).map((p) => {
                   const s = placeStats(p.id, data, derived);
+                  const mapHref = safeMapHref(p.mapUrl);
                   return (
                     <tr key={p.id} className="hover:bg-[var(--surface-2)]/50 transition-colors">
-                      <td className="px-3.5 py-2.5 font-medium">{p.name}</td>
-                      <td className="px-3.5 py-2.5">{p.region || '—'}</td>
-                      <td className="px-3.5 py-2.5">{p.type || '—'}</td>
-                      <td className="px-3.5 py-2.5 text-right font-mono-tab">
-                        {s.standing > 0 ? <strong>{s.standing}</strong> : <span className="text-[var(--ink-2)]">0</span>}
+                      <td className="px-3.5 py-2.5">
+                        <span className="font-medium block">{p.name}</span>
+                        <span className="block text-[11px] text-[var(--ink-2)]">
+                          {[p.type || 'City', p.region].filter(Boolean).join(' · ')}
+                        </span>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono-tab">
-                        {s.heading > 0 ? s.heading : <span className="text-[var(--ink-2)]">0</span>}
+                      <td className="px-3.5 py-2.5 text-xs">
+                        {p.customerName ? <span className="font-medium block">{p.customerName}</span> : null}
+                        {p.contactPerson ? <span className="block text-[var(--ink-2)]">{p.contactPerson}</span> : null}
+                        {p.phone ? (
+                          <a
+                            href={`tel:${p.phone.replace(/\s+/g, '')}`}
+                            className="inline-flex items-center gap-1 font-mono-tab text-[var(--accent)] hover:underline"
+                          >
+                            <Phone size={11} />
+                            {p.phone}
+                          </a>
+                        ) : !p.customerName && !p.contactPerson ? (
+                          <span className="text-[var(--ink-2)]">—</span>
+                        ) : null}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono-tab">{s.from}</td>
-                      <td className="px-3.5 py-2.5 text-right font-mono-tab">{s.to}</td>
+                      <td className="px-3.5 py-2.5 text-xs max-w-[260px]">
+                        {p.address ? (
+                          <span className="block text-[var(--ink)]">{p.address}</span>
+                        ) : p.notes ? (
+                          <span className="block text-[var(--ink-2)] line-clamp-2">{p.notes}</span>
+                        ) : (
+                          <span className="text-[var(--ink-2)]">—</span>
+                        )}
+                        {p.sharedBy && (
+                          <span className="mt-0.5 block text-[11px] text-[var(--ink-2)]">
+                            From: {p.sharedBy}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        {mapHref ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <a
+                              href={mapHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-85"
+                            >
+                              <MapPin size={12} />
+                              Open Map
+                              <ExternalLink size={10} />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyMap(p)}
+                              title="Copy Google Maps link"
+                              className="rounded border border-[var(--line)] p-1 text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                            >
+                              {copiedMapId === p.id ? <Check size={12} className="text-[var(--ok)]" /> : <Copy size={12} />}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--ink-2)]">—</span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono-tab text-xs whitespace-nowrap">
+                        <span className="block">
+                          {s.standing > 0 ? <strong>{s.standing} standing</strong> : <span className="text-[var(--ink-2)]">0 standing</span>}
+                        </span>
+                        <span className="block text-[11px] text-[var(--ink-2)]">
+                          {s.from} from · {s.to} to
+                        </span>
+                      </td>
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <button
                           type="button"

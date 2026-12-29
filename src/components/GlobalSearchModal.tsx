@@ -182,7 +182,20 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       .sort((a, b) => a.number.localeCompare(b.number));
 
     const places = [...data.places]
-      .filter((p) => matchesSearch(q, [p.name, p.region, p.type, p.notes]))
+      .filter((p) =>
+        matchesSearch(q, [
+          p.name,
+          p.region,
+          p.type,
+          p.customerName,
+          p.contactPerson,
+          p.phone,
+          p.address,
+          p.mapUrl,
+          p.sharedBy,
+          p.notes,
+        ])
+      )
       .sort((a, b) => a.name.localeCompare(b.name));
 
     const ledger = [...(data.ledger || [])]
@@ -638,7 +651,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       <div className="min-w-0 flex-1">
                         <span className="text-xs font-semibold text-[var(--ink)]">{p.name}</span>
                         <span className="ml-2 text-[11px] text-[var(--ink-2)]">
-                          {[p.region, p.type].filter(Boolean).join(' · ')}
+                          {[p.type, p.customerName, p.contactPerson, p.phone, p.region].filter(Boolean).join(' · ')}
                         </span>
                       </div>
                       <span className="shrink-0 font-mono-tab text-[11px] text-[var(--ink-2)]">

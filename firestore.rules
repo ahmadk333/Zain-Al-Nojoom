@@ -113,11 +113,17 @@ service cloud.firestore {
     // Validation blueprint: Place
     function isValidPlace(data, userId) {
       return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'name', 'region', 'type', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'region', 'type', 'customerName', 'contactPerson', 'phone', 'address', 'mapUrl', 'sharedBy', 'notes', 'sample', 'createdAt', 'updatedAt'])
         && data.ownerId is string && data.ownerId == userId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && optStr(data, 'region', 60)
         && optStr(data, 'type', 40)
+        && optStr(data, 'customerName', 120)
+        && optStr(data, 'contactPerson', 120)
+        && optStr(data, 'phone', 40)
+        && optStr(data, 'address', 300)
+        && optStr(data, 'mapUrl', 1000)
+        && optStr(data, 'sharedBy', 120)
         && optStr(data, 'notes', 1000)
         && optBool(data, 'sample')
         && data.createdAt is number && data.createdAt >= 0
@@ -288,7 +294,7 @@ service cloud.firestore {
           && isValidPlace(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'type', 'notes', 'sample', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'type', 'customerName', 'contactPerson', 'phone', 'address', 'mapUrl', 'sharedBy', 'notes', 'sample', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(placeId);
       }
 

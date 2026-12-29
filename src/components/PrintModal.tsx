@@ -1266,11 +1266,11 @@ export const PrintModal: React.FC<PrintModalProps> = ({ target, onClose }) => {
               )}
               {kind === 'places' && (
                 <>
-                  <th className="border border-neutral-300 px-2 py-2">Place</th>
-                  <th className="border border-neutral-300 px-2 py-2">Region</th>
-                  <th className="border border-neutral-300 px-2 py-2">Type</th>
+                  <th className="border border-neutral-300 px-2 py-2">Place / Location</th>
+                  <th className="border border-neutral-300 px-2 py-2">Type / Region</th>
+                  <th className="border border-neutral-300 px-2 py-2">Customer &amp; Contact</th>
+                  <th className="border border-neutral-300 px-2 py-2">Address / Map</th>
                   <th className="border border-neutral-300 px-2 py-2 text-right">Standing</th>
-                  <th className="border border-neutral-300 px-2 py-2 text-right">Heading</th>
                 </>
               )}
             </tr>
@@ -1333,10 +1333,14 @@ export const PrintModal: React.FC<PrintModalProps> = ({ target, onClose }) => {
                 return (
                   <tr key={p.id}>
                     <td className="border border-neutral-300 px-2 py-1.5 font-medium">{p.name}</td>
-                    <td className="border border-neutral-300 px-2 py-1.5">{p.region || '—'}</td>
-                    <td className="border border-neutral-300 px-2 py-1.5">{p.type || '—'}</td>
+                    <td className="border border-neutral-300 px-2 py-1.5">{[p.type, p.region].filter(Boolean).join(' · ') || '—'}</td>
+                    <td className="border border-neutral-300 px-2 py-1.5">
+                      {[p.customerName, p.contactPerson, p.phone].filter(Boolean).join(' · ') || '—'}
+                    </td>
+                    <td className="border border-neutral-300 px-2 py-1.5 text-[10.5px] break-all">
+                      {[p.address, p.mapUrl].filter(Boolean).join(' · ') || p.notes || '—'}
+                    </td>
                     <td className="border border-neutral-300 px-2 py-1.5 text-right font-mono-tab">{s.standing}</td>
-                    <td className="border border-neutral-300 px-2 py-1.5 text-right font-mono-tab">{s.heading}</td>
                   </tr>
                 );
               })}
@@ -1380,7 +1384,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({ target, onClose }) => {
               <img
                 src={branding.logoDataUrl}
                 alt={appName}
-                className="h-12 w-12 object-contain rounded shrink-0"
+                className="h-16 w-auto max-w-[190px] object-contain rounded shrink-0"
               />
             )}
             <div>

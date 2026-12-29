@@ -81,14 +81,20 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
     ],
   },
   places: {
-    one: 'Place',
+    one: 'Location',
     uniqueKey: 'name',
     uniqueLabel: 'name',
     fields: [
-      { key: 'name', label: 'City or place name', required: true, placeholder: 'Jeddah' },
+      { key: 'name', label: 'Location or city name', required: true, placeholder: 'e.g. ALC — RUH (Obeikan Printing Co.)' },
+      { key: 'type', label: 'Location type', type: 'select', defaultVal: 'Customer site', options: PLACE_TYPES },
       { key: 'region', label: 'Region', type: 'select', defaultVal: '', options: REGIONS },
-      { key: 'type', label: 'Type', type: 'select', defaultVal: 'City', options: PLACE_TYPES },
-      { key: 'notes', label: 'Notes', type: 'textarea', wide: true },
+      { key: 'customerName', label: 'Customer / company', placeholder: 'e.g. ALC, Square Root Logistics' },
+      { key: 'contactPerson', label: 'Contact person', placeholder: 'Site manager or receiver name' },
+      { key: 'phone', label: 'Contact phone', mono: true, placeholder: '05X XXX XXXX' },
+      { key: 'address', label: 'Full address / building / warehouse', wide: true, placeholder: 'Industrial city, building no., WH no., landmark' },
+      { key: 'mapUrl', label: 'Google Maps link', wide: true, mono: true, placeholder: 'https://maps.google.com/... or https://maps.app.goo.gl/...', hint: 'Paste the Google Maps link so drivers and dispatchers can open directions in one click.' },
+      { key: 'sharedBy', label: 'Shared / received from', placeholder: 'e.g. Sir Sulaiman, customer WhatsApp' },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, placeholder: 'Gate timings, entry instructions, unloading notes…' },
     ],
   },
 };
@@ -411,6 +417,18 @@ export const EntityModal: React.FC<EntityModalProps> = ({ kind, recordId, onClos
                   >
                     {contHint.text}
                   </small>
+                ) : f.key === 'mapUrl' && /^https?:\/\//i.test(val.trim()) ? (
+                  <span className="mt-1 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--ink-2)]">{f.hint}</span>
+                    <a
+                      href={val.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 font-semibold text-[var(--accent)] underline hover:opacity-80"
+                    >
+                      Open in Maps →
+                    </a>
+                  </span>
                 ) : f.hint ? (
                   <small className="mt-1 block text-xs text-[var(--ink-2)]">{f.hint}</small>
                 ) : null}

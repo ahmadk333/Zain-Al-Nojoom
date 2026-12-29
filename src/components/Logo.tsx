@@ -5,10 +5,30 @@ interface LogoProps {
   className?: string;
   src?: string;
   alt?: string;
+  variant?: 'badge' | 'banner';
 }
 
-export const Logo: React.FC<LogoProps> = ({ size = 34, className = '', src, alt = 'Logo' }) => {
+export const Logo: React.FC<LogoProps> = ({
+  size = 34,
+  className = '',
+  src,
+  alt = 'Zain Al Nojoom Logistics',
+  variant = 'badge',
+}) => {
   if (src) {
+    if (variant === 'banner') {
+      return (
+        <div
+          className={`flex items-center justify-center rounded-lg bg-white px-2.5 py-1.5 shadow-sm ${className}`}
+        >
+          <img
+            src={src}
+            alt={alt}
+            className="w-full max-h-20 object-contain"
+          />
+        </div>
+      );
+    }
     return (
       <img
         src={src}
@@ -16,7 +36,7 @@ export const Logo: React.FC<LogoProps> = ({ size = 34, className = '', src, alt 
         width={size}
         height={size}
         style={{ width: size, height: size }}
-        className={`rounded-md object-contain bg-white/10 ${className}`}
+        className={`rounded-md object-contain bg-white p-0.5 ${className}`}
       />
     );
   }

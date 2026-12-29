@@ -167,10 +167,21 @@ export const AuthScreen: React.FC = () => {
       <aside className="steel-band p-8 lg:p-12 flex flex-col justify-between">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Logo size={40} src={branding.logoDataUrl || undefined} alt={branding.appName} className="shrink-0" />
-            <span className="font-display text-3xl font-bold uppercase tracking-[0.07em] leading-none truncate">
-              {branding.appName || 'Zain Al Nojoom'}
-            </span>
+            {branding.logoDataUrl ? (
+              <Logo
+                variant="banner"
+                src={branding.logoDataUrl}
+                alt={branding.appName || 'Zain Al Nojoom Logistics'}
+                className="w-56 max-w-full"
+              />
+            ) : (
+              <>
+                <Logo size={40} alt={branding.appName} className="shrink-0" />
+                <span className="font-display text-3xl font-bold uppercase tracking-[0.07em] leading-none truncate">
+                  {branding.appName || 'Zain Al Nojoom'}
+                </span>
+              </>
+            )}
           </div>
           <button
             type="button"
