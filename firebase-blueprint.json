@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account profile and workspace preferences for an Al Nojoom dispatcher or fleet manager.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "company": { "type": "string", "maxLength": 120 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Fleet Manager", "Dispatcher", "Driver Coordinator"] },
+        "autoSave": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "company", "role", "autoSave", "createdAt", "updatedAt"]
+    },
+    "Truck": {
+      "title": "Truck",
+      "description": "A fleet vehicle or tractor head tracked in Al Nojoom.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "plate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "type": { "type": "string", "maxLength": 60 },
+        "make": { "type": "string", "maxLength": 100 },
+        "year": { "type": "string", "maxLength": 10 },
+        "trailer": { "type": "string", "maxLength": 40 },
+        "baseId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Active", "In maintenance", "Out of service"] },
+        "istimara": { "type": "string", "maxLength": 20 },
+        "fahas": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "plate", "status", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "A company driver record including license and Iqama expiry dates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "iqama": { "type": "string", "maxLength": 40 },
+        "nationality": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "licenseNo": { "type": "string", "maxLength": 60 },
+        "licenseExpiry": { "type": "string", "maxLength": 20 },
+        "iqamaExpiry": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Active", "On leave", "Inactive"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "status", "createdAt", "updatedAt"]
+    },
+    "Container": {
+      "title": "Container",
+      "description": "An ISO 6346 shipping container tracked across trips.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "number": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "size": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "maxLength": 40 },
+        "line": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "number", "createdAt", "updatedAt"]
+    },
+    "Place": {
+      "title": "Place",
+      "description": "A city, port, dry port, warehouse, or customer site.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 60 },
+        "type": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "A fleet dispatch trip record moving from Planned to Loaded, On the way, and Delivered.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ts": { "type": "number" },
+        "tripNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Planned", "Loaded", "On the way", "Delivered", "Cancelled"] },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "truckPlate": { "type": "string", "maxLength": 40 },
+        "driverId": { "type": "string", "maxLength": 128 },
+        "driverName": { "type": "string", "maxLength": 120 },
+        "containerId": { "type": "string", "maxLength": 128 },
+        "containerNo": { "type": "string", "maxLength": 30 },
+        "customer": { "type": "string", "maxLength": 120 },
+        "cargo": { "type": "string", "maxLength": 200 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "fromId": { "type": "string", "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 120 },
+        "toId": { "type": "string", "maxLength": 128 },
+        "toName": { "type": "string", "maxLength": 120 },
+        "loadedAt": { "type": "number" },
+        "departedAt": { "type": "number" },
+        "deliveredAt": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "fuelRatePerKm": { "type": "number" },
+        "dieselLiters": { "type": "number" },
+        "dieselPricePerLiter": { "type": "number" },
+        "dieselCost": { "type": "number" },
+        "driverAllowance": { "type": "number" },
+        "maintenanceCost": { "type": "number" },
+        "repairCost": { "type": "number" },
+        "otherExpense": { "type": "number" },
+        "otherExpenseNote": { "type": "string", "maxLength": 200 },
+        "tripBudget": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "saleAmount": { "type": "number" },
+        "paybillNo": { "type": "string", "maxLength": 60 },
+        "jobNo": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "ts", "tripNo", "status", "truckId", "truckPlate", "toName", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "An incoming (sale/income) or outgoing (expense/cost) financial cashbook record for monthly profit & loss tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "ts": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "party": { "type": "string", "maxLength": 120 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "tripId": { "type": "string", "maxLength": 128 },
+        "truckId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "sample": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "type", "date", "ts", "category", "title", "amount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and workspace preferences strictly owned by userId."
+    },
+    "/users/{userId}/trucks/{truckId}": {
+      "schema": { "$ref": "#/entities/Truck" },
+      "description": "Truck fleet records owned by userId."
+    },
+    "/users/{userId}/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Driver records (including PII: Iqama, phone, license) strictly owned by userId."
+    },
+    "/users/{userId}/containers/{containerId}": {
+      "schema": { "$ref": "#/entities/Container" },
+      "description": "Shipping container records owned by userId."
+    },
+    "/users/{userId}/places/{placeId}": {
+      "schema": { "$ref": "#/entities/Place" },
+      "description": "Cities, ports, and site locations owned by userId."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Dispatch trips and waybills owned by userId."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Incoming sales and outgoing expense cashbook entries owned by userId."
+    }
+  }
+}

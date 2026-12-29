@@ -1,0 +1,275 @@
+export type CollectionKey =
+  | 'trucks'
+  | 'drivers'
+  | 'containers'
+  | 'places'
+  | 'trips'
+  | 'ledger'
+  | 'documents';
+export type EntityCollectionKey = Exclude<CollectionKey, 'trips' | 'ledger' | 'documents'>;
+
+export type RouteKey =
+  | 'dashboard'
+  | 'trips'
+  | 'maintenance'
+  | 'sales'
+  | 'trucks'
+  | 'drivers'
+  | 'containers'
+  | 'places'
+  | 'documents'
+  | 'print'
+  | 'account';
+
+export type UserRole = 'Owner' | 'Fleet Manager' | 'Dispatcher' | 'Driver Coordinator';
+
+export type TruckStatus = 'Active' | 'In maintenance' | 'Out of service';
+export type DriverStatus = 'Active' | 'On leave' | 'Inactive';
+export type TripStatus = 'Planned' | 'Loaded' | 'On the way' | 'Delivered' | 'Cancelled';
+export type TripType = 'One-way' | 'Round trip';
+export type CompanyDocKind = 'pdf' | 'image' | 'text' | 'link';
+
+export interface BaseRecord {
+  id: string;
+  ownerId: string;
+  sample?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Truck extends BaseRecord {
+  plate: string;
+  type: string;
+  make: string;
+  year: string;
+  trailer: string;
+  baseId: string;
+  status: TruckStatus;
+  istimara: string;
+  fahas: string;
+  notes: string;
+}
+
+export interface Driver extends BaseRecord {
+  name: string;
+  iqama: string;
+  nationality: string;
+  phone: string;
+  licenseNo: string;
+  licenseExpiry: string;
+  iqamaExpiry: string;
+  status: DriverStatus;
+  notes: string;
+}
+
+export interface Container extends BaseRecord {
+  number: string;
+  size: string;
+  type: string;
+  line: string;
+  notes: string;
+}
+
+export interface Place extends BaseRecord {
+  name: string;
+  region: string;
+  type: string;
+  notes: string;
+}
+
+export interface Trip extends BaseRecord {
+  ts: number;
+  tripNo: string;
+  status: TripStatus;
+  tripType?: TripType;
+  truckId: string;
+  truckPlate: string;
+  driverId: string;
+  driverName: string;
+  containerId: string;
+  containerNo: string;
+  customer: string;
+  cargo: string;
+  reference: string;
+  fromId: string;
+  fromName: string;
+  via?: string;
+  toId: string;
+  toName: string;
+  loadedAt: number;
+  departedAt: number;
+  deliveredAt: number;
+  distanceKm?: number;
+  fuelRatePerKm?: number;
+  dieselLiters?: number;
+  dieselPricePerLiter?: number;
+  dieselCost?: number;
+  driverAllowance?: number;
+  maintenanceCost?: number;
+  repairCost?: number;
+  otherExpense?: number;
+  otherExpenseNote?: string;
+  tripBudget?: number;
+  totalCost?: number;
+  saleAmount?: number;
+  paybillNo?: string;
+  jobNo?: string;
+  kmOilChange?: string;
+  // Secondary / combined shipment details (when first shipment/container is small)
+  secondaryEnabled?: boolean;
+  secondaryContainerNo?: string;
+  secondaryCustomer?: string;
+  secondaryCargo?: string;
+  secondaryReference?: string;
+  secondaryFrom?: string;
+  secondaryTo?: string;
+  secondarySaleAmount?: number;
+  secondaryNotes?: string;
+  notes: string;
+}
+
+export type LedgerType = 'income' | 'expense';
+
+export interface LedgerEntry extends BaseRecord {
+  type: LedgerType;
+  date: string;
+  ts: number;
+  category: string;
+  title: string;
+  party?: string;
+  reference?: string;
+  paymentMethod?: string;
+  amount: number;
+  tripId?: string;
+  truckId?: string;
+  notes?: string;
+}
+
+export interface CompanyDocument extends BaseRecord {
+  title: string;
+  category: string;
+  kind: CompanyDocKind;
+  mimeType?: string;
+  fileName?: string;
+  fileSize?: number;
+  url?: string;
+  textContent?: string;
+  dataUrl?: string;
+  hasLocalFile?: boolean;
+  notes?: string;
+}
+
+export interface FleetData {
+  trucks: Truck[];
+  drivers: Driver[];
+  containers: Container[];
+  places: Place[];
+  trips: Trip[];
+  ledger: LedgerEntry[];
+  documents: CompanyDocument[];
+}
+
+export interface AppBranding {
+  appName: string;
+  tagline: string;
+  logoDataUrl: string;
+  address: string;
+  phone: string;
+  taxId: string;
+  defaultTripStatus: 'Planned' | 'Loaded';
+  currency: string;
+  defaultFuelRate: number;
+  defaultDieselPrice: number;
+}
+
+export interface UserProfile {
+  ownerId: string;
+  fullName: string;
+  email: string;
+  username?: string;
+  phone: string;
+  company: string;
+  branch: string;
+  role: UserRole;
+  autoSave: boolean;
+}
+
+export interface LocalAccount {
+  id: string;
+  email: string;
+  username?: string;
+  passwordHash: string;
+  salt: string;
+  profile: UserProfile;
+  createdAt: number;
+}
+
+export interface AuthSession {
+  mode: 'cloud' | 'local';
+  uid: string;
+  email: string;
+  username?: string;
+  emailVerified: boolean;
+  provider: 'google' | 'password' | 'local';
+}
+
+export interface TruckInfo {
+  s: 'On the way' | 'Loaded' | 'Assigned' | 'Standing' | 'Maintenance' | 'Out of service';
+  tone: 'out' | 'warn' | 'bad' | 'neutral';
+  trip?: Trip;
+  placeId: string;
+  placeName: string;
+  where: string;
+  since: number;
+}
+
+export interface DriverInfo {
+  s: string;
+  tone: 'out' | 'warn' | 'ok' | 'neutral';
+  trip: Trip | null;
+}
+
+export interface AttentionItem {
+  sev: 'bad' | 'warn';
+  rank: number;
+  label: string;
+  who: string;
+  isPlate: boolean;
+  text: string;
+  kind: 'truck' | 'driver' | 'trip';
+  id: string;
+}
+
+export interface DerivedFleet {
+  placesById: Record<string, Place>;
+  openTruck: Record<string, Trip>;
+  openDriver: Record<string, Trip>;
+  openCont: Record<string, Trip>;
+  lastDeliveredTruck: Record<string, Trip>;
+  lastTripTruck: Record<string, Trip>;
+  lastTripDriver: Record<string, Trip>;
+  lastTripCont: Record<string, Trip>;
+}
+
+export type PrintTarget =
+  | { type: 'trip'; trip: Trip }
+  | { type: 'paybill'; trip: Trip }
+  | { type: 'invoice'; trip: Trip }
+  | { type: 'driver'; driver: Driver }
+  | { type: 'truck'; truck: Truck }
+  | { type: 'container'; container: Container }
+  | {
+      type: 'report';
+      kind: 'dashboard' | 'maintenance' | 'sales' | Exclude<CollectionKey, 'ledger' | 'documents'>;
+      rows?: Record<string, unknown>[];
+      filterSummary?: string;
+    };
+
+export type SyncStatus =
+  | 'connecting'
+  | 'live'
+  | 'offline-cache'
+  | 'local'
+  | 'saving'
+  | 'saved'
+  | 'error';

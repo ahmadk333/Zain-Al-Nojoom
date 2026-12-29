@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root {
+  --bg: #edf1f1;
+  --surface: #ffffff;
+  --surface-2: #e4eaea;
+  --line: #cbd5d6;
+  --ink: #142428;
+  --ink-2: #466065;
+  --accent: #1f5f94;
+  --accent-hover: #184e7b;
+  --accent-ink: #ffffff;
+  --accent-soft: #d9e8f4;
+  --band: #143042;
+  --band-ink: #eef6fb;
+  --band-muted: #9ec0d6;
+  --ridge: rgba(255, 255, 255, 0.045);
+  --ok: #1e7a4c;
+  --ok-soft: #d8efe2;
+  --warn: #8a5600;
+  --warn-soft: #fbebc8;
+  --bad: #b3261e;
+  --bad-soft: #f9dcd9;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e1a1e;
+  --surface: #15252a;
+  --surface-2: #1d3036;
+  --line: #2c4249;
+  --ink: #e6eff0;
+  --ink-2: #9bb3b8;
+  --accent: #6cb2ea;
+  --accent-hover: #8ac4f0;
+  --accent-ink: #06202f;
+  --accent-soft: #183a52;
+  --band: #0b222f;
+  --band-ink: #e6f2f9;
+  --band-muted: #8cb1c7;
+  --ridge: rgba(255, 255, 255, 0.035);
+  --ok: #58c58a;
+  --ok-soft: #173a29;
+  --warn: #e5b04a;
+  --warn-soft: #3b2f10;
+  --bad: #f08a82;
+  --bad-soft: #431b19;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.steel-band {
+  background-color: var(--band);
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--ridge) 0 4px,
+    transparent 4px 12px
+  );
+  color: var(--band-ink);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tab {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  padding: 1px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+button.plate-badge {
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+button.plate-badge:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+button.plate-badge.is-assigned {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink-2) 32%, transparent);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink-2) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Print Styles: Clean crisp A4/Letter output for Zain Al Nojoom manifests and reports */
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  html,
+  body,
+  .dark {
+    background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
+    font-size: 12px !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-root {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 12mm !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  th,
+  td {
+    border-color: #cbd5d6 !important;
+    color: #000000 !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "zain-al-nojoom-desktop",
+  "productName": "Zain Al Nojoom",
+  "version": "1.0.0",
+  "description": "Zain Al Nojoom — Fleet Trip Register, Documents & Dispatch Desktop Software",
+  "main": "main.cjs",
+  "author": "Zain Al Nojoom Transport",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.zainalnojoom.fleet",
+    "productName": "Zain Al Nojoom",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "icon.png",
+      "desktop-config.json",
+      "app-dist/**/*"
+    ],
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zain Al Nojoom"
+    },
+    "mac": {
+      "icon": "icon.png",
+      "target": ["dmg"]
+    }
+  }
+}

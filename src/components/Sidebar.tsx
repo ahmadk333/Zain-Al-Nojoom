@@ -1,0 +1,314 @@
+import React, { useState } from 'react';
+import {
+  Box,
+  Download,
+  FolderOpen,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  Moon,
+  Plus,
+  Printer,
+  Route,
+  Settings,
+  Sun,
+  TrendingUp,
+  Truck,
+  UserCheck,
+  Users,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useFleet } from '../context/FleetContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { RouteKey } from '../types';
+import { Logo } from './Logo';
+
+interface SidebarProps {
+  activeRoute: RouteKey;
+  onNavigate: (route: RouteKey) => void;
+  onNewTrip: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeRoute,
+  onNavigate,
+  onNewTrip,
+  mobileOpen,
+  onCloseMobile,
+}) => {
+  const { profile, session, branding, signOut } = useAuth();
+  const { data, ready, syncStatus, theme, toggleTheme } = useFleet();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+
+  const navItems: Array<{
+    key: RouteKey;
+    label: string;
+    icon: React.FC<{ size?: number; className?: string }>;
+    count?: number;
+  }> = [
+    { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { key: 'trips', label: 'Trips', icon: Route, count: ready ? data.trips.length : undefined },
+    { key: 'trucks', label: 'Trucks', icon: Truck, count: ready ? data.trucks.length : undefined },
+    { key: 'drivers', label: 'Drivers', icon: Users, count: ready ? data.drivers.length : undefined },
+    {
+      key: 'containers',
+      label: 'Containers',
+      icon: Box,
+      count: ready ? data.containers.length : undefined,
+    },
+    { key: 'places', label: 'Places', icon: MapPin, count: ready ? data.places.length : undefined },
+    { key: 'maintenance', label: 'Maintenance', icon: Wrench },
+    { key: 'sales', label: 'Sales & Cost', icon: TrendingUp },
+    {
+      key: 'documents',
+      label: 'Documents',
+      icon: FolderOpen,
+      count: ready ? (data.documents?.length || 0) : undefined,
+    },
+    { key: 'print', label: 'Print Center', icon: Printer },
+    { key: 'account', label: 'Settings', icon: Settings },
+  ];
+
+  const syncText = (() => {
+    switch (syncStatus) {
+      case 'live':
+        return 'Cloud · Synced';
+      case 'saving':
+        return 'Saving…';
+      case 'saved':
+        return 'All changes saved';
+      case 'offline-cache':
+        return 'Offline · Cached';
+      case 'local':
+        return 'Offline · Auto-saved';
+      case 'error':
+        return 'Sync issue';
+      default:
+        return 'Connecting…';
+    }
+  })();
+
+  const syncDotClass = (() => {
+    switch (syncStatus) {
+      case 'live':
+      case 'saved':
+        return 'bg-[#58c58a]';
+      case 'saving':
+      case 'offline-cache':
+      case 'local':
+        return 'bg-[#e5b04a]';
+      case 'error':
+        return 'bg-[#f08a82]';
+      default:
+        return 'bg-white/60';
+    }
+  })();
+
+  const handleNav = (key: RouteKey) => {
+    onNavigate(key);
+    onCloseMobile();
+  };
+
+  const initials = (profile?.fullName || 'AN')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  const content = (
+    <div className="steel-band flex h-full w-64 flex-col justify-between select-none">
+      {/* Top: Brand + Primary Action + Navigation */}
+      <div className="flex flex-col min-h-0 flex-1 overflow-y-auto px-3.5 py-4">
+        <div className="flex items-center justify-between gap-2 px-1.5 pb-4 border-b border-white/15">
+          <button
+            type="button"
+            onClick={() => handleNav('dashboard')}
+            className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none min-w-0"
+          >
+            <Logo size={32} src={branding.logoDataUrl || undefined} alt={branding.appName} className="shrink-0" />
+            <span className="font-display text-2xl font-bold uppercase tracking-[0.07em] leading-none text-white truncate">
+              {branding.appName || 'Zain Al Nojoom'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded text-white/80 hover:bg-white/10 cursor-pointer"
+            aria-label="Close navigation menu"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            onNewTrip();
+            onCloseMobile();
+          }}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-[#eef6fb] px-4 py-2.5 text-sm font-semibold text-[#143042] hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Plus size={16} />
+          New trip
+        </button>
+
+        <nav className="mt-5 space-y-0.5" aria-label="Primary navigation">
+          {navItems.map(({ key, label, icon: Icon, count }) => {
+            const active = activeRoute === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleNav(key)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-white/15 text-white'
+                    : 'text-[#c2d8e6] hover:bg-white/8 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon size={17} className={active ? 'text-[#6cb2ea]' : 'text-[#8cb1c7]'} />
+                  <span className="truncate">{label}</span>
+                </span>
+                {count !== undefined && (
+                  <span className="font-mono-tab text-xs text-[#9ec0d6]">{count}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Direct standalone offline software install (no Chrome Web Store required) */}
+        {!isInstalled && (
+          <div className="mt-5 pt-4 border-t border-white/12">
+            <button
+              type="button"
+              onClick={() => {
+                if (isInstallable) void install();
+                else setShowInstallGuide(true);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-white/25 bg-white/5 px-3 py-2 text-xs font-medium text-[#eef6fb] hover:bg-white/12 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download size={14} />
+              Install Offline App
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom: Account & Real Connectivity Status */}
+      <div className="border-t border-white/15 px-3.5 py-3.5 space-y-2.5">
+        <div className="flex items-center gap-2 px-1.5 text-xs text-[#c2d8e6]">
+          <span className={`h-2 w-2 rounded-full shrink-0 ${syncDotClass}`} />
+          <span className="truncate">{syncText}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => handleNav('account')}
+          className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors cursor-pointer ${
+            activeRoute === 'account' ? 'bg-white/15' : 'hover:bg-white/10'
+          }`}
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#6cb2ea]/25 font-display text-sm font-bold text-white">
+            {initials || <UserCheck size={15} />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-white leading-tight">
+              {profile?.fullName || 'Account'}
+            </p>
+            <p className="truncate text-xs text-[#9ec0d6] leading-tight mt-0.5">
+              {profile?.role || 'Dispatcher'} · {session?.mode === 'cloud' ? 'Cloud' : 'Local'}
+            </p>
+          </div>
+        </button>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex items-center justify-center gap-1.5 rounded-md border border-white/20 px-2 py-1.5 text-xs font-medium text-[#eef6fb] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="flex items-center justify-center gap-1.5 rounded-md border border-white/20 px-2 py-1.5 text-xs font-medium text-[#eef6fb] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <LogOut size={13} />
+            Sign out
+          </button>
+        </div>
+      </div>
+
+      {/* Direct Offline Software Install Guide (No Chrome Web Store required) */}
+      {showInstallGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--ink)]">
+            <h3 className="font-display text-2xl font-semibold uppercase tracking-wide">
+              Use Zain Al Nojoom as Offline Software
+            </h3>
+            <p className="mt-2 text-xs text-[var(--ink-2)]">
+              No Chrome Web Store is needed. Install directly onto your computer or phone — once installed, it opens in its own window and works with or without internet.
+            </p>
+            <div className="mt-4 space-y-3 text-sm text-[var(--ink)] leading-relaxed">
+              {isIOS ? (
+                <p>
+                  <strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon in Safari, scroll down, and tap <strong>Add to Home Screen</strong>.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    <strong>Windows / Mac (Chrome or Edge):</strong> Click the <strong>Install icon</strong> on the right side of the address bar, or open the browser menu (⋮ / ⋯) and select <strong>Install Zain Al Nojoom</strong> (or <em>Apps → Install this site as an app</em>).
+                  </p>
+                  <p>
+                    <strong>Android:</strong> Open the browser menu (⋮) and tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                  </p>
+                </>
+              )}
+              <p className="text-xs text-[var(--ink-2)] border-t border-[var(--line)] pt-3">
+                Want a separate portable offline file or a Windows (.exe) / Mac (.dmg) installer kit? Open <strong>Settings → Install on PC / Desktop Software</strong> in the side panel.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInstallGuide(false)}
+              className="mt-5 w-full rounded-md bg-[var(--accent)] py-2 text-sm font-medium text-[var(--accent-ink)] cursor-pointer"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Persistent Sidebar */}
+      <aside className="no-print hidden lg:flex lg:shrink-0 h-screen sticky top-0 border-r border-black/10">
+        {content}
+      </aside>
+
+      {/* Mobile / Tablet Slide-over Drawer */}
+      {mobileOpen && (
+        <div className="no-print fixed inset-0 z-40 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/55"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex h-full max-w-[85vw]">{content}</div>
+        </div>
+      )}
+    </>
+  );
+};

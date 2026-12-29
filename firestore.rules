@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNum(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0);
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'company', 'role', 'autoSave', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'fullName', 'email', 'phone', 'company', 'branch', 'role', 'autoSave', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 120
+        && optStr(data, 'email', 160)
+        && optStr(data, 'phone', 40)
+        && optStr(data, 'branch', 120)
+        && data.role in ['Owner', 'Fleet Manager', 'Dispatcher', 'Driver Coordinator']
+        && data.autoSave is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Truck
+    function isValidTruck(data, userId) {
+      return data.keys().hasAll(['ownerId', 'plate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'plate', 'type', 'make', 'year', 'trailer', 'baseId', 'status', 'istimara', 'fahas', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 40
+        && optStr(data, 'type', 60)
+        && optStr(data, 'make', 100)
+        && optStr(data, 'year', 10)
+        && optStr(data, 'trailer', 40)
+        && optStr(data, 'baseId', 128)
+        && data.status in ['Active', 'In maintenance', 'Out of service']
+        && optStr(data, 'istimara', 20)
+        && optStr(data, 'fahas', 20)
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: Driver
+    function isValidDriver(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'iqama', 'nationality', 'phone', 'licenseNo', 'licenseExpiry', 'iqamaExpiry', 'status', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optStr(data, 'iqama', 40)
+        && optStr(data, 'nationality', 80)
+        && optStr(data, 'phone', 40)
+        && optStr(data, 'licenseNo', 60)
+        && optStr(data, 'licenseExpiry', 20)
+        && optStr(data, 'iqamaExpiry', 20)
+        && data.status in ['Active', 'On leave', 'Inactive']
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: Container
+    function isValidContainer(data, userId) {
+      return data.keys().hasAll(['ownerId', 'number', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'number', 'size', 'type', 'line', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.number is string && data.number.size() >= 1 && data.number.size() <= 30
+        && optStr(data, 'size', 30)
+        && optStr(data, 'type', 40)
+        && optStr(data, 'line', 100)
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: Place
+    function isValidPlace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'region', 'type', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optStr(data, 'region', 60)
+        && optStr(data, 'type', 40)
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: Trip
+    function isValidTrip(data, userId) {
+      return data.keys().hasAll(['ownerId', 'ts', 'tripNo', 'status', 'truckId', 'truckPlate', 'toName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.ts is number && data.ts >= 0
+        && data.tripNo is string && data.tripNo.size() >= 1 && data.tripNo.size() <= 60
+        && data.status in ['Planned', 'Loaded', 'On the way', 'Delivered', 'Cancelled']
+        && (!('tripType' in data) || data.tripType in ['One-way', 'Round trip'])
+        && data.truckId is string && data.truckId.size() <= 128
+        && data.truckPlate is string && data.truckPlate.size() <= 40
+        && optStr(data, 'driverId', 128)
+        && optStr(data, 'driverName', 120)
+        && optStr(data, 'containerId', 128)
+        && optStr(data, 'containerNo', 60)
+        && optStr(data, 'customer', 120)
+        && optStr(data, 'cargo', 200)
+        && optStr(data, 'reference', 160)
+        && optStr(data, 'fromId', 128)
+        && optStr(data, 'fromName', 120)
+        && optStr(data, 'via', 120)
+        && optStr(data, 'toId', 128)
+        && data.toName is string && data.toName.size() <= 120
+        && optNum(data, 'loadedAt')
+        && optNum(data, 'departedAt')
+        && optNum(data, 'deliveredAt')
+        && optNum(data, 'distanceKm')
+        && optNum(data, 'fuelRatePerKm')
+        && optNum(data, 'dieselLiters')
+        && optNum(data, 'dieselPricePerLiter')
+        && optNum(data, 'dieselCost')
+        && optNum(data, 'driverAllowance')
+        && optNum(data, 'maintenanceCost')
+        && optNum(data, 'repairCost')
+        && optNum(data, 'otherExpense')
+        && optStr(data, 'otherExpenseNote', 200)
+        && optNum(data, 'tripBudget')
+        && optNum(data, 'totalCost')
+        && optNum(data, 'saleAmount')
+        && optStr(data, 'paybillNo', 60)
+        && optStr(data, 'jobNo', 60)
+        && optStr(data, 'kmOilChange', 120)
+        && optBool(data, 'secondaryEnabled')
+        && optStr(data, 'secondaryContainerNo', 60)
+        && optStr(data, 'secondaryCustomer', 120)
+        && optStr(data, 'secondaryCargo', 200)
+        && optStr(data, 'secondaryReference', 160)
+        && optStr(data, 'secondaryFrom', 120)
+        && optStr(data, 'secondaryTo', 120)
+        && optNum(data, 'secondarySaleAmount')
+        && optStr(data, 'secondaryNotes', 1000)
+        && optStr(data, 'notes', 1500)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: LedgerEntry
+    function isValidLedgerEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'type', 'date', 'ts', 'category', 'title', 'amount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'date', 'ts', 'category', 'title', 'party', 'reference', 'paymentMethod', 'amount', 'tripId', 'truckId', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.type in ['income', 'expense']
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.ts is number && data.ts >= 0
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && optStr(data, 'party', 120)
+        && optStr(data, 'reference', 80)
+        && optStr(data, 'paymentMethod', 40)
+        && data.amount is number && data.amount >= 0
+        && optStr(data, 'tripId', 128)
+        && optStr(data, 'truckId', 128)
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: CompanyDocument
+    function isValidDocument(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'kind', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'kind', 'mimeType', 'fileName', 'fileSize', 'url', 'textContent', 'dataUrl', 'hasLocalFile', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.kind in ['pdf', 'image', 'text', 'link']
+        && optStr(data, 'mimeType', 100)
+        && optStr(data, 'fileName', 200)
+        && optNum(data, 'fileSize')
+        && optStr(data, 'url', 1000)
+        && optStr(data, 'textContent', 20000)
+        && optStr(data, 'dataUrl', 750000)
+        && optBool(data, 'hasLocalFile')
+        && optStr(data, 'notes', 1500)
+        && optBool(data, 'sample')
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    match /users/{userId} {
+      // No blanket reads or writes on parent user doc
+      allow read, write: if false;
+
+      match /profile/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(profileId) && profileId == 'info'
+          && isValidProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(profileId) && profileId == 'info'
+          && isValidProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'company', 'branch', 'role', 'autoSave', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /trucks/{truckId} {
+        allow get: if isOwner(userId) && isValidId(truckId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(truckId) && isValidTruck(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(truckId)
+          && isValidTruck(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'type', 'make', 'year', 'trailer', 'baseId', 'status', 'istimara', 'fahas', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(truckId);
+      }
+
+      match /drivers/{driverId} {
+        allow get: if isOwner(userId) && isValidId(driverId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(driverId) && isValidDriver(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(driverId)
+          && isValidDriver(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iqama', 'nationality', 'phone', 'licenseNo', 'licenseExpiry', 'iqamaExpiry', 'status', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(driverId);
+      }
+
+      match /containers/{containerId} {
+        allow get: if isOwner(userId) && isValidId(containerId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(containerId) && isValidContainer(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(containerId)
+          && isValidContainer(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['number', 'size', 'type', 'line', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(containerId);
+      }
+
+      match /places/{placeId} {
+        allow get: if isOwner(userId) && isValidId(placeId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(placeId) && isValidPlace(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(placeId)
+          && isValidPlace(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'type', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(placeId);
+      }
+
+      match /trips/{tripId} {
+        allow get: if isOwner(userId) && isValidId(tripId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(tripId) && isValidTrip(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(tripId)
+          && isValidTrip(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(tripId);
+      }
+
+      match /ledger/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(entryId) && isValidLedgerEntry(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(entryId)
+          && isValidLedgerEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'date', 'ts', 'category', 'title', 'party', 'reference', 'paymentMethod', 'amount', 'tripId', 'truckId', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(docId) && isValidDocument(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidDocument(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'kind', 'mimeType', 'fileName', 'fileSize', 'url', 'textContent', 'dataUrl', 'hasLocalFile', 'notes', 'sample', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+    }
+  }
+}

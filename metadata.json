@@ -1,0 +1,6 @@
+{
+  "name": "Al Nojoom",
+  "description": "Fleet trip register and dispatch board for trucks, drivers, containers, and routes — works seamlessly online and offline with auto-save and printable manifests.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

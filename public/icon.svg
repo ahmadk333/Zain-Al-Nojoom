@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#143042"/>
+  <g stroke="rgba(255,255,255,0.06)" stroke-width="10">
+    <line x1="64" y1="0" x2="64" y2="512"/>
+    <line x1="128" y1="0" x2="128" y2="512"/>
+    <line x1="192" y1="0" x2="192" y2="512"/>
+    <line x1="256" y1="0" x2="256" y2="512"/>
+    <line x1="320" y1="0" x2="320" y2="512"/>
+    <line x1="384" y1="0" x2="384" y2="512"/>
+    <line x1="448" y1="0" x2="448" y2="512"/>
+  </g>
+  <!-- Geometric 8-point star (Al Nojoom = The Stars) -->
+  <g transform="translate(256 226)">
+    <polygon points="0,-108 26,-26 108,0 26,26 0,108 -26,26 -108,0 -26,-26" fill="#eef6fb"/>
+    <polygon points="0,-72 20,-20 72,0 20,20 0,72 -20,20 -72,0 -20,-20" fill="#1f5f94" transform="rotate(45)"/>
+    <circle cx="0" cy="0" r="18" fill="#143042"/>
+  </g>
+  <!-- Route arrow bar -->
+  <path d="M120 388 L368 388 M342 362 L374 388 L342 414" fill="none" stroke="#6cb2ea" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
