@@ -4,10 +4,8 @@ This repository automatically builds installable **Windows desktop software** us
 
 ## 1. Download from GitHub (Easiest — no coding needed)
 1. Open this repository on GitHub.
-2. Click the **Actions** tab at the top.
-3. Click the latest **Build Zain Al Nojoom Desktop Software** workflow run (wait ~2–3 minutes until it turns green).
-4. Scroll down to **Artifacts** and download **Zain-Al-Nojoom-Windows-Software**.
-5. Unzip it and run either:
+2. Click **Releases** on the right side of the repo page (or click **Actions → latest green run → Artifacts**).
+3. Download either executable directly:
    - **`Zain-Al-Nojoom-Setup-1.0.0-x64.exe`** — full Windows installer (Desktop & Start Menu shortcuts)
    - **`Zain-Al-Nojoom-Portable-1.0.0-x64.exe`** — standalone portable app (no install needed)
 
