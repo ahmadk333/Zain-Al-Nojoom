@@ -1,19 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { BarChart3, PieChart as PieChartIcon, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { monthKeyFromTs } from '../lib/fleet';
@@ -60,7 +45,7 @@ function formatMonthLabel(key: string): string {
 
 function formatCompact(n: number): string {
   if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(Math.abs(n) >= 10_000 ? 0 : 1)}k`;
   return String(Math.round(n));
 }
 
@@ -68,40 +53,462 @@ function formatDayLabel(ts: number): string {
   return new Date(ts).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 }
 
-interface TooltipPayloadItem {
-  name?: string;
-  value?: number;
-  color?: string;
+function niceMax(val: number): number {
+  if (val <= 0) return 100;
+  const pow = Math.pow(10, Math.floor(Math.log10(val)));
+  const norm = val / pow;
+  const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  return step * pow;
 }
 
-const ChartTooltip: React.FC<{
-  active?: boolean;
-  label?: string;
-  payload?: TooltipPayloadItem[];
-  currency: string;
-  unit?: string;
-}> = ({ active, label, payload, currency, unit }) => {
-  if (!active || !payload || payload.length === 0) return null;
+interface SeriesPoint {
+  label: string;
+  Revenue: number;
+  Cost: number;
+  Profit: number;
+  Trips: number;
+}
+
+const FloatingTooltip: React.FC<{
+  title: string;
+  rows: Array<{ label: string; value: number; color: string; suffix: string }>;
+  alignPercent: number;
+}> = ({ title, rows, alignPercent }) => {
+  const clamped = Math.max(16, Math.min(84, alignPercent));
   return (
-    <div className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-lg text-xs">
-      {label && <p className="font-semibold text-[var(--ink)] mb-1.5 border-b border-[var(--line)] pb-1">{label}</p>}
-      <div className="space-y-1">
-        {payload.map((entry, idx) => (
-          <div key={idx} className="flex items-center justify-between gap-4">
+    <div
+      className="pointer-events-none absolute top-1 z-20 -translate-x-1/2 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-lg text-xs whitespace-nowrap"
+      style={{ left: `${clamped}%` }}
+    >
+      <p className="font-semibold text-[var(--ink)] mb-1 border-b border-[var(--line)] pb-1">
+        {title}
+      </p>
+      <div className="space-y-0.5">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-center justify-between gap-4">
             <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
               <span
                 className="h-2.5 w-2.5 rounded-sm shrink-0"
-                style={{ backgroundColor: entry.color || 'var(--accent)' }}
+                style={{ backgroundColor: row.color }}
               />
-              {entry.name}
+              {row.label}
             </span>
             <span className="font-mono-tab font-semibold text-[var(--ink)]">
-              {Number(entry.value || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
-              {unit ? ` ${unit}` : ` ${currency}`}
+              {Math.round(row.value).toLocaleString('en-US')} {row.suffix}
             </span>
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+/* ---------- Interactive Grouped Bar Chart (pure crisp SVG) ---------- */
+const GroupedBarChartSvg: React.FC<{
+  data: SeriesPoint[];
+  currency: string;
+}> = ({ data, currency }) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const W = 680;
+  const H = 240;
+  const pad = { top: 18, right: 16, bottom: 38, left: 50 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const rawMax = Math.max(
+    ...data.flatMap((d) => [d.Revenue, d.Cost, d.Profit]),
+    1
+  );
+  const rawMin = Math.min(...data.map((d) => d.Profit), 0);
+  const yMax = niceMax(rawMax);
+  const yMin = rawMin < 0 ? -niceMax(Math.abs(rawMin)) : 0;
+  const span = Math.max(1, yMax - yMin);
+  const yPos = (v: number) => pad.top + ((yMax - v) / span) * plotH;
+  const zeroY = yPos(0);
+
+  const ticks = [yMin, yMin + span * 0.25, yMin + span * 0.5, yMin + span * 0.75, yMax];
+  const slotW = plotW / Math.max(1, data.length);
+  const groupW = Math.min(46, slotW * 0.72);
+  const barW = Math.max(4, (groupW - 4) / 3);
+  const labelEvery = data.length > 10 ? Math.ceil(data.length / 8) : 1;
+
+  const hovered = hoverIdx !== null ? data[hoverIdx] : null;
+
+  return (
+    <div className="relative h-full w-full flex flex-col">
+      {hovered && hoverIdx !== null && (
+        <FloatingTooltip
+          title={`${hovered.label}${hovered.Trips > 0 ? ` (${hovered.Trips} trips)` : ''}`}
+          alignPercent={((pad.left + slotW * (hoverIdx + 0.5)) / W) * 100}
+          rows={[
+            { label: 'Revenue', value: hovered.Revenue, color: 'var(--accent)', suffix: currency },
+            { label: 'Cost', value: hovered.Cost, color: '#d97706', suffix: currency },
+            { label: 'Profit', value: hovered.Profit, color: 'var(--ok)', suffix: currency },
+          ]}
+        />
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full flex-1 overflow-visible"
+        onMouseLeave={() => setHoverIdx(null)}
+        role="img"
+        aria-label="Revenue, Cost and Profit bar chart"
+      >
+        {/* Gridlines & Y ticks */}
+        {ticks.map((tv, i) => {
+          const y = yPos(tv);
+          return (
+            <g key={i}>
+              <line
+                x1={pad.left}
+                x2={W - pad.right}
+                y1={y}
+                y2={y}
+                stroke="var(--line)"
+                strokeDasharray={tv === 0 ? undefined : '3 3'}
+                strokeWidth={tv === 0 ? 1.2 : 1}
+              />
+              <text
+                x={pad.left - 8}
+                y={y + 4}
+                textAnchor="end"
+                fill="var(--ink-2)"
+                fontSize="11"
+              >
+                {formatCompact(tv)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Bars */}
+        {data.map((d, idx) => {
+          const cx = pad.left + slotW * (idx + 0.5);
+          const startX = cx - (barW * 3 + 4) / 2;
+          const isHover = hoverIdx === idx;
+          const bars = [
+            { val: d.Revenue, color: 'var(--accent)', x: startX },
+            { val: d.Cost, color: '#d97706', x: startX + barW + 2 },
+            { val: d.Profit, color: d.Profit >= 0 ? 'var(--ok)' : 'var(--bad)', x: startX + (barW + 2) * 2 },
+          ];
+
+          return (
+            <g
+              key={d.label + idx}
+              onMouseEnter={() => setHoverIdx(idx)}
+              className="cursor-pointer"
+            >
+              {/* Hover highlight band */}
+              <rect
+                x={pad.left + slotW * idx}
+                y={pad.top}
+                width={slotW}
+                height={plotH}
+                fill={isHover ? 'var(--accent-soft)' : 'transparent'}
+                opacity={0.45}
+                rx={4}
+              />
+              {bars.map((b, bi) => {
+                const top = b.val >= 0 ? yPos(b.val) : zeroY;
+                const h = Math.max(0, Math.abs(yPos(b.val) - zeroY));
+                return (
+                  <rect
+                    key={bi}
+                    x={b.x}
+                    y={top}
+                    width={barW}
+                    height={h}
+                    rx={Math.min(3, barW / 2)}
+                    fill={b.color}
+                    opacity={hoverIdx === null || isHover ? 1 : 0.62}
+                    className="transition-opacity duration-150"
+                  />
+                );
+              })}
+              {idx % labelEvery === 0 && (
+                <text
+                  x={cx}
+                  y={H - 12}
+                  textAnchor="middle"
+                  fill="var(--ink-2)"
+                  fontSize="10.5"
+                >
+                  {d.label.length > 10 ? `${d.label.slice(0, 9)}…` : d.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Clean Legend */}
+      <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-[var(--ink-2)]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent)]" />
+          Revenue
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#d97706]" />
+          Cost
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[var(--ok)]" />
+          Profit
+        </span>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- Interactive Area Trend Chart (pure crisp SVG) ---------- */
+const AreaTrendChartSvg: React.FC<{
+  data: SeriesPoint[];
+  currency: string;
+}> = ({ data, currency }) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const W = 680;
+  const H = 240;
+  const pad = { top: 18, right: 16, bottom: 38, left: 50 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const yMax = niceMax(Math.max(...data.flatMap((d) => [d.Revenue, d.Cost]), 1));
+  const ticks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax];
+  const xPos = (i: number) =>
+    data.length <= 1 ? pad.left + plotW / 2 : pad.left + (i / (data.length - 1)) * plotW;
+  const yPos = (v: number) => pad.top + ((yMax - v) / yMax) * plotH;
+  const baseY = pad.top + plotH;
+
+  const linePath = (key: 'Revenue' | 'Cost') =>
+    data.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xPos(i).toFixed(1)} ${yPos(d[key]).toFixed(1)}`).join(' ');
+
+  const areaPath = (key: 'Revenue' | 'Cost') => {
+    if (data.length === 0) return '';
+    return `${linePath(key)} L ${xPos(data.length - 1).toFixed(1)} ${baseY.toFixed(1)} L ${xPos(0).toFixed(1)} ${baseY.toFixed(1)} Z`;
+  };
+
+  const labelEvery = data.length > 10 ? Math.ceil(data.length / 8) : 1;
+  const hovered = hoverIdx !== null ? data[hoverIdx] : null;
+
+  return (
+    <div className="relative h-full w-full flex flex-col">
+      {hovered && hoverIdx !== null && (
+        <FloatingTooltip
+          title={`${hovered.label}${hovered.Trips > 0 ? ` (${hovered.Trips} trips)` : ''}`}
+          alignPercent={(xPos(hoverIdx) / W) * 100}
+          rows={[
+            { label: 'Revenue', value: hovered.Revenue, color: 'var(--accent)', suffix: currency },
+            { label: 'Cost', value: hovered.Cost, color: '#d97706', suffix: currency },
+            { label: 'Profit', value: hovered.Profit, color: 'var(--ok)', suffix: currency },
+          ]}
+        />
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full flex-1 overflow-visible"
+        onMouseLeave={() => setHoverIdx(null)}
+        role="img"
+        aria-label="Revenue and Cost area trend chart"
+      >
+        <defs>
+          <linearGradient id="dashRevGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="dashCostGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#d97706" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#d97706" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {ticks.map((tv, i) => {
+          const y = yPos(tv);
+          return (
+            <g key={i}>
+              <line
+                x1={pad.left}
+                x2={W - pad.right}
+                y1={y}
+                y2={y}
+                stroke="var(--line)"
+                strokeDasharray={tv === 0 ? undefined : '3 3'}
+              />
+              <text x={pad.left - 8} y={y + 4} textAnchor="end" fill="var(--ink-2)" fontSize="11">
+                {formatCompact(tv)}
+              </text>
+            </g>
+          );
+        })}
+
+        <path d={areaPath('Revenue')} fill="url(#dashRevGrad)" />
+        <path d={areaPath('Cost')} fill="url(#dashCostGrad)" />
+        <path d={linePath('Revenue')} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d={linePath('Cost')} fill="none" stroke="#d97706" strokeWidth="2" strokeLinejoin="round" />
+
+        {data.map((d, i) => {
+          const cx = xPos(i);
+          const isHover = hoverIdx === i;
+          return (
+            <g key={d.label + i} onMouseEnter={() => setHoverIdx(i)} className="cursor-pointer">
+              {isHover && (
+                <line
+                  x1={cx}
+                  x2={cx}
+                  y1={pad.top}
+                  y2={baseY}
+                  stroke="var(--accent)"
+                  strokeDasharray="3 3"
+                  opacity={0.6}
+                />
+              )}
+              <circle
+                cx={cx}
+                cy={yPos(d.Revenue)}
+                r={isHover ? 5 : 3}
+                fill="var(--accent)"
+                stroke="var(--surface)"
+                strokeWidth="1.5"
+              />
+              <circle
+                cx={cx}
+                cy={yPos(d.Cost)}
+                r={isHover ? 4.5 : 2.5}
+                fill="#d97706"
+                stroke="var(--surface)"
+                strokeWidth="1.5"
+              />
+              {/* Wide invisible hover hit area */}
+              <rect
+                x={cx - Math.max(12, plotW / Math.max(2, data.length * 2))}
+                y={pad.top}
+                width={Math.max(24, plotW / Math.max(1, data.length))}
+                height={plotH}
+                fill="transparent"
+              />
+              {i % labelEvery === 0 && (
+                <text x={cx} y={H - 12} textAnchor="middle" fill="var(--ink-2)" fontSize="10.5">
+                  {d.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-[var(--ink-2)]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent)]" />
+          Revenue
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-[#d97706]" />
+          Cost
+        </span>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- Interactive Donut Chart (pure crisp SVG) ---------- */
+const DonutChartSvg: React.FC<{
+  series: Array<{ name: string; value: number }>;
+  total: number;
+  unit: string;
+}> = ({ series, total, unit }) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const size = 180;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 64;
+  const strokeW = 24;
+  const circ = 2 * Math.PI * r;
+
+  let offset = 0;
+  const segments = series.map((item, idx) => {
+    const frac = total > 0 ? item.value / total : 0;
+    const dash = Math.max(0, frac * circ - (series.length > 1 ? 2 : 0));
+    const seg = {
+      ...item,
+      color: SLICE_COLORS[idx % SLICE_COLORS.length],
+      dash,
+      offset,
+      pct: Math.round(frac * 100),
+    };
+    offset += frac * circ;
+    return seg;
+  });
+
+  const activeSeg = hoverIdx !== null ? segments[hoverIdx] : null;
+
+  return (
+    <div className="flex-1 flex flex-col justify-between gap-3">
+      <div className="relative flex items-center justify-center h-[185px]">
+        <svg viewBox={`0 0 ${size} ${size}`} className="h-[180px] w-[180px] -rotate-90" role="img" aria-label="Breakdown donut chart">
+          <circle
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill="none"
+            stroke="var(--surface-2)"
+            strokeWidth={strokeW}
+          />
+          {segments.map((seg, idx) => {
+            const isHover = hoverIdx === idx;
+            return (
+              <circle
+                key={seg.name}
+                cx={cx}
+                cy={cy}
+                r={r}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth={isHover ? strokeW + 5 : strokeW}
+                strokeDasharray={`${seg.dash} ${circ}`}
+                strokeDashoffset={-seg.offset}
+                opacity={hoverIdx === null || isHover ? 1 : 0.55}
+                className="cursor-pointer transition-all duration-150"
+                onMouseEnter={() => setHoverIdx(idx)}
+                onMouseLeave={() => setHoverIdx(null)}
+              />
+            );
+          })}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+          <span className="font-display text-2xl font-bold text-[var(--ink)] leading-none tabular-nums">
+            {activeSeg
+              ? unit === 'trips'
+                ? activeSeg.value
+                : formatCompact(activeSeg.value)
+              : unit === 'trips'
+                ? total
+                : formatCompact(total)}
+          </span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-2)] mt-1 truncate max-w-[96px]">
+            {activeSeg ? `${activeSeg.name} (${activeSeg.pct}%)` : unit === 'trips' ? 'Total trips' : unit}
+          </span>
+        </div>
+      </div>
+
+      <ul className="space-y-1.5 text-xs border-t border-[var(--line)] pt-2.5">
+        {segments.map((seg, idx) => (
+          <li
+            key={seg.name}
+            onMouseEnter={() => setHoverIdx(idx)}
+            onMouseLeave={() => setHoverIdx(null)}
+            className={`flex items-center justify-between gap-2 rounded px-1 py-0.5 cursor-pointer transition-colors ${
+              hoverIdx === idx ? 'bg-[var(--surface-2)]/70' : ''
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ backgroundColor: seg.color }} />
+              <span className="truncate text-[var(--ink)]">{seg.name}</span>
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)] shrink-0">
+              {seg.value.toLocaleString('en-US')} ({seg.pct}%)
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 };
@@ -141,7 +548,6 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
     });
   }, [data.ledger, selectedMonth]);
 
-  // Financial KPIs for the analytics strip
   const summary = useMemo(() => {
     const revenue = activeTrips.reduce((s, t) => s + tripRevenue(t), 0);
     const tripCosts = activeTrips.reduce((s, t) => s + tripCost(t), 0);
@@ -150,16 +556,12 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
     const profit = revenue - cost;
     const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
     const km = activeTrips.reduce((s, t) => s + (Number(t.distanceKm) || 0), 0);
-    return { revenue, cost, profit, margin, km, trips: activeTrips.length, tripCosts, ledgerExp };
+    return { revenue, cost, profit, margin, km, trips: activeTrips.length };
   }, [activeTrips, activeExpenses]);
 
-  // Main performance series: either by day (when 1 month) or by month (when multiple months)
-  const timelineData = useMemo(() => {
+  const timelineData = useMemo<SeriesPoint[]>(() => {
     const groupByDay = selectedMonth !== 'all' || monthOptions.length <= 1;
-    const map = new Map<
-      string,
-      { key: string; label: string; sortTs: number; Revenue: number; Cost: number; Profit: number; Trips: number }
-    >();
+    const map = new Map<string, SeriesPoint>();
 
     activeTrips.forEach((t) => {
       const d = new Date(t.ts || Date.now());
@@ -167,19 +569,9 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
         ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
         : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = groupByDay ? formatDayLabel(d.getTime()) : formatMonthLabel(key);
-      const rev = tripRevenue(t);
-      const cst = tripCost(t);
-      const existing = map.get(key) || {
-        key,
-        label,
-        sortTs: d.getTime(),
-        Revenue: 0,
-        Cost: 0,
-        Profit: 0,
-        Trips: 0,
-      };
-      existing.Revenue += rev;
-      existing.Cost += cst;
+      const existing = map.get(key) || { label, Revenue: 0, Cost: 0, Profit: 0, Trips: 0 };
+      existing.Revenue += tripRevenue(t);
+      existing.Cost += tripCost(t);
       existing.Profit = existing.Revenue - existing.Cost;
       existing.Trips += 1;
       map.set(key, existing);
@@ -190,33 +582,24 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
       if (!key) return;
       const ts = e.ts || Date.parse(e.date);
       const label = groupByDay ? formatDayLabel(ts || Date.now()) : formatMonthLabel(key);
-      const existing = map.get(key) || {
-        key,
-        label,
-        sortTs: ts || 0,
-        Revenue: 0,
-        Cost: 0,
-        Profit: 0,
-        Trips: 0,
-      };
+      const existing = map.get(key) || { label, Revenue: 0, Cost: 0, Profit: 0, Trips: 0 };
       existing.Cost += Number(e.amount) || 0;
       existing.Profit = existing.Revenue - existing.Cost;
       map.set(key, existing);
     });
 
-    return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, v]) => v);
   }, [activeTrips, activeExpenses, monthOptions.length, selectedMonth]);
 
-  // Truck Performance (matches PDF Page 1 summary chart)
-  const truckData = useMemo(() => {
-    const map = new Map<string, { label: string; Revenue: number; Cost: number; Profit: number; Trips: number }>();
+  const truckData = useMemo<SeriesPoint[]>(() => {
+    const map = new Map<string, SeriesPoint>();
     activeTrips.forEach((t) => {
       const plate = (t.truckPlate || 'Unassigned').trim();
-      const rev = tripRevenue(t);
-      const cst = tripCost(t);
       const existing = map.get(plate) || { label: plate, Revenue: 0, Cost: 0, Profit: 0, Trips: 0 };
-      existing.Revenue += rev;
-      existing.Cost += cst;
+      existing.Revenue += tripRevenue(t);
+      existing.Cost += tripCost(t);
       existing.Profit = existing.Revenue - existing.Cost;
       existing.Trips += 1;
       map.set(plate, existing);
@@ -226,7 +609,6 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
       .slice(0, 10);
   }, [activeTrips]);
 
-  // Donut Chart series
   const donutSeries = useMemo(() => {
     if (donutView === 'status') {
       const counts: Record<string, number> = {};
@@ -253,7 +635,6 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
         { name: 'Unset / Pending', value: Math.round(pending) },
       ].filter((x) => x.value > 0);
     }
-    // By Client
     const map = new Map<string, number>();
     activeTrips.forEach((t) => {
       const client = (t.customer || 'Other').trim();
@@ -273,23 +654,21 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
   const donutTotal = donutSeries.reduce((s, x) => s + x.value, 0);
   const donutUnit = donutView === 'payment' ? currency : 'trips';
 
-  // Driver Performance Bar Chart
   const driverChartData = useMemo(() => {
-    const map = new Map<string, { label: string; Trips: number; Pay: number }>();
+    const map = new Map<string, { label: string; trips: number; pay: number }>();
     activeTrips.forEach((t) => {
       const full = (t.driverName || 'Unassigned').trim();
-      const short = full.length > 14 ? `${full.slice(0, 13)}…` : full;
-      const existing = map.get(full) || { label: short, Trips: 0, Pay: 0 };
-      existing.Trips += 1;
-      existing.Pay += Number(t.driverAllowance) || 0;
+      const existing = map.get(full) || { label: full, trips: 0, pay: 0 };
+      existing.trips += 1;
+      existing.pay += Number(t.driverAllowance) || 0;
       map.set(full, existing);
     });
     return Array.from(map.values())
-      .sort((a, b) => b.Trips - a.Trips || b.Pay - a.Pay)
+      .sort((a, b) => b.trips - a.trips || b.pay - a.pay)
       .slice(0, 8);
   }, [activeTrips]);
+  const maxDriverTrips = Math.max(...driverChartData.map((d) => d.trips), 1);
 
-  // Expense Category Breakdown (from Trips + Petty Cash Ledger)
   const expenseData = useMemo(() => {
     const map = new Map<string, number>();
     const add = (cat: string, amt: number) => {
@@ -310,6 +689,7 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
       .sort((a, b) => b.value - a.value)
       .slice(0, 7);
   }, [activeTrips, activeExpenses]);
+  const maxExpenseVal = Math.max(...expenseData.map((e) => e.value), 1);
 
   if (data.trips.length === 0 && data.ledger.length === 0) return null;
 
@@ -334,7 +714,9 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
               aria-label="Filter analytics month"
               className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none cursor-pointer"
             >
-              <option value="all">All Months ({data.trips.filter((t) => t.status !== 'Cancelled').length} trips)</option>
+              <option value="all">
+                All Months ({data.trips.filter((t) => t.status !== 'Cancelled').length} trips)
+              </option>
               {monthOptions.map((mk) => (
                 <option key={mk} value={mk}>
                   {formatMonthLabel(mk)}
@@ -373,9 +755,7 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
               }`}
             >
               {Math.round(summary.profit).toLocaleString('en-US')}{' '}
-              <span className="text-xs font-semibold">
-                ({summary.margin.toFixed(1)}%)
-              </span>
+              <span className="text-xs font-semibold">({summary.margin.toFixed(1)}%)</span>
             </span>
           </div>
           <div className="px-4 py-3">
@@ -394,7 +774,6 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
 
       {/* Primary Charts Grid: 2/3 Performance + 1/3 Donut */}
       <div className="grid gap-4 lg:grid-cols-3">
-        {/* Main Revenue / Cost / Profit Chart */}
         <section className="lg:col-span-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col">
           <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)]">
             <div>
@@ -441,79 +820,13 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
                 No chart data for the selected period.
               </div>
             ) : perfView === 'area' ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={timelineData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="var(--accent)" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="costGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--warn)" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="var(--warn)" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={{ stroke: 'var(--line)' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tickFormatter={formatCompact}
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={46}
-                  />
-                  <Tooltip content={<ChartTooltip currency={currency} />} />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                  <Area
-                    type="monotone"
-                    dataKey="Revenue"
-                    stroke="var(--accent)"
-                    strokeWidth={2.2}
-                    fill="url(#revGrad)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="Cost"
-                    stroke="var(--warn)"
-                    strokeWidth={2}
-                    fill="url(#costGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              <AreaTrendChartSvg data={timelineData} currency={currency} />
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={mainData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={{ stroke: 'var(--line)' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tickFormatter={formatCompact}
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={46}
-                  />
-                  <Tooltip content={<ChartTooltip currency={currency} />} />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                  <Bar dataKey="Revenue" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Cost" fill="#d97706" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                  <Bar dataKey="Profit" fill="var(--ok)" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                </BarChart>
-              </ResponsiveContainer>
+              <GroupedBarChartSvg data={mainData} currency={currency} />
             )}
           </div>
         </section>
 
-        {/* Donut Chart: Clients / Status / Payment Split */}
         <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden flex flex-col">
           <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)]">
             <h3 className="inline-flex items-center gap-1.5 font-display text-lg font-semibold uppercase tracking-[0.05em]">
@@ -548,65 +861,13 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
             </div>
           </header>
 
-          <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+          <div className="p-4 flex-1 flex flex-col">
             {donutSeries.length === 0 ? (
               <div className="h-[190px] flex items-center justify-center text-xs text-[var(--ink-2)]">
                 No breakdown data available.
               </div>
             ) : (
-              <>
-                <div className="relative h-[185px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={donutSeries}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={52}
-                        outerRadius={78}
-                        paddingAngle={2}
-                        stroke="var(--surface)"
-                        strokeWidth={2}
-                      >
-                        {donutSeries.map((_, idx) => (
-                          <Cell key={idx} fill={SLICE_COLORS[idx % SLICE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip content={<ChartTooltip currency={currency} unit={donutUnit} />} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="font-display text-2xl font-bold text-[var(--ink)] leading-none tabular-nums">
-                      {donutView === 'payment' ? formatCompact(donutTotal) : donutTotal}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-2)] mt-1">
-                      {donutView === 'payment' ? currency : 'Total trips'}
-                    </span>
-                  </div>
-                </div>
-
-                <ul className="space-y-1.5 text-xs border-t border-[var(--line)] pt-2.5">
-                  {donutSeries.map((slice, idx) => {
-                    const pct = donutTotal > 0 ? Math.round((slice.value / donutTotal) * 100) : 0;
-                    return (
-                      <li key={slice.name} className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-2 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 rounded-sm shrink-0"
-                            style={{ backgroundColor: SLICE_COLORS[idx % SLICE_COLORS.length] }}
-                          />
-                          <span className="truncate text-[var(--ink)]">{slice.name}</span>
-                        </span>
-                        <span className="font-mono-tab text-[var(--ink-2)] shrink-0">
-                          {slice.value.toLocaleString('en-US')} ({pct}%)
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
+              <DonutChartSvg series={donutSeries} total={donutTotal} unit={donutUnit} />
             )}
           </div>
         </section>
@@ -620,34 +881,39 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
               Driver Activity (Trips Completed)
             </h3>
             <p className="text-[11px] text-[var(--ink-2)]">
-              Top active drivers by trip count
+              Top active drivers by trip count &amp; pay
             </p>
           </header>
-          <div className="p-4 h-[230px] w-full">
+          <div className="p-4 space-y-2.5">
             {driverChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-[var(--ink-2)]">
+              <p className="py-10 text-center text-xs text-[var(--ink-2)]">
                 No driver trips recorded yet.
-              </div>
+              </p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={driverChartData} margin={{ top: 6, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: 'var(--ink-2)', fontSize: 10.5 }}
-                    axisLine={{ stroke: 'var(--line)' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<ChartTooltip currency={currency} unit="trips" />} />
-                  <Bar dataKey="Trips" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={36} />
-                </BarChart>
-              </ResponsiveContainer>
+              driverChartData.map((d, idx) => {
+                const pct = Math.max(4, Math.round((d.trips / maxDriverTrips) * 100));
+                return (
+                  <div key={d.label} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[var(--ink)] truncate">{d.label}</span>
+                      <span className="font-mono-tab text-[var(--ink-2)] shrink-0">
+                        <strong className="text-[var(--ink)]">{d.trips}</strong> trips
+                        {d.pay > 0 ? ` · ${Math.round(d.pay).toLocaleString('en-US')} ${currency}` : ''}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: idx === 0 ? 'var(--accent)' : 'var(--ok)',
+                          opacity: Math.max(0.55, 1 - idx * 0.06),
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         </section>
@@ -661,42 +927,34 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
               Combines trip costs and petty cash ledger expenses
             </p>
           </header>
-          <div className="p-4 h-[230px] w-full">
+          <div className="p-4 space-y-2.5">
             {expenseData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-[var(--ink-2)]">
+              <p className="py-10 text-center text-xs text-[var(--ink-2)]">
                 No expense entries recorded yet.
-              </div>
+              </p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={expenseData}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 10, bottom: 0 }}
-                >
-                  <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickFormatter={formatCompact}
-                    tick={{ fill: 'var(--ink-2)', fontSize: 11 }}
-                    axisLine={{ stroke: 'var(--line)' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={108}
-                    tick={{ fill: 'var(--ink)', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<ChartTooltip currency={currency} />} />
-                  <Bar dataKey="value" name="Amount" radius={[0, 4, 4, 0]} maxBarSize={20}>
-                    {expenseData.map((_, idx) => (
-                      <Cell key={idx} fill={SLICE_COLORS[idx % SLICE_COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              expenseData.map((e, idx) => {
+                const pct = Math.max(4, Math.round((e.value / maxExpenseVal) * 100));
+                return (
+                  <div key={e.name} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[var(--ink)] truncate">{e.name}</span>
+                      <span className="font-mono-tab font-semibold text-[var(--ink)] shrink-0">
+                        {e.value.toLocaleString('en-US')} {currency}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: SLICE_COLORS[idx % SLICE_COLORS.length],
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         </section>

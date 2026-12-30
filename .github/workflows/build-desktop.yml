@@ -16,6 +16,7 @@ jobs:
     env:
       npm_config_audit: 'false'
       npm_config_fund: 'false'
+      NODE_OPTIONS: '--max-old-space-size=4096'
 
     steps:
       - name: Checkout repository
@@ -73,6 +74,7 @@ jobs:
       npm_config_audit: 'false'
       npm_config_fund: 'false'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      NODE_OPTIONS: '--max-old-space-size=4096'
 
     steps:
       - name: Checkout repository
