@@ -7,6 +7,7 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  FileUp,
   FolderOpen,
   Image as ImageIcon,
   Link2,
@@ -101,11 +102,13 @@ const AutoLinkedText: React.FC<{ text: string }> = ({ text }) => {
 interface DocumentsViewProps {
   initialDocId?: string | null;
   onClearInitialDoc?: () => void;
+  onOpenImport?: () => void;
 }
 
 export const DocumentsView: React.FC<DocumentsViewProps> = ({
   initialDocId,
   onClearInitialDoc,
+  onOpenImport,
 }) => {
   const { session } = useAuth();
   const { data, ready, putRecord, deleteRecord, showToast } = useFleet();
@@ -409,6 +412,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenImport && (
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent)] hover:opacity-90 cursor-pointer whitespace-nowrap"
+            >
+              <FileUp size={14} />
+              Extract data from file
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openAdd('text')}

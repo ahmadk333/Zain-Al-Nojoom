@@ -79,7 +79,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data.trips.length === 0;
 
   if (isEmpty) {
+    const currentTotal =
+      data.trucks.length +
+      data.drivers.length +
+      data.containers.length +
+      data.places.length +
+      data.trips.length +
+      data.ledger.length +
+      (data.documents?.length || 0);
     const localCount = session?.mode === 'cloud' ? getLocalMigrationCount() : 0;
+    const showLocalBanner = localCount > currentTotal && localCount > 0;
     const handleLoadRealData = async () => {
       setLoadingPdf(true);
       try {
@@ -110,7 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           Add your cities, trucks, and drivers, then create a trip for each load. Every trip moves from planned to loaded, on the way, and delivered — and all changes save automatically both online and offline.
         </p>
 
-        {localCount > 0 && (
+        {showLocalBanner && (
           <div className="mt-5 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-[var(--ink)]">
               <strong className="block text-sm">Previous records found on this device</strong>

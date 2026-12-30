@@ -16,7 +16,8 @@ import { normCont, round2 } from './fleet';
  * 29 trips including 12 combined/secondary-container trips, 34 petty cash
  * expenses totaling 8,941.00 SAR, and 13 company document records).
  */
-export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_real_v3_';
+export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_real_v4_';
+const ZAIN_NOV_2026_FIXED_TS = Date.UTC(2026, 10, 1, 9, 0, 0);
 
 function dmyToTs(dmy: string): number {
   const [d, m, y] = dmy.split('/').map(Number);
@@ -29,8 +30,7 @@ function dmyToIso(dmy: string): string {
 }
 
 export function buildZainNov2026Data(ownerId: string): FleetData {
-  const now = Date.now();
-  const base = { ownerId, createdAt: now, updatedAt: now };
+  const base = { ownerId, createdAt: ZAIN_NOV_2026_FIXED_TS, updatedAt: ZAIN_NOV_2026_FIXED_TS };
 
   const places: Place[] = [
     { id: 'zn_pl_jed', name: 'Jeddah', region: 'Western', type: 'City', notes: 'Code: JED', ...base },

@@ -37,6 +37,7 @@ interface AccountViewProps {
   updateError?: string;
   onCheckForUpdates?: () => Promise<'offline' | 'up-to-date' | 'available' | 'error'>;
   onApplyUpdate?: () => Promise<void>;
+  onOpenImport?: () => void;
 }
 
 export const AccountView: React.FC<AccountViewProps> = ({
@@ -48,6 +49,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   updateError = '',
   onCheckForUpdates,
   onApplyUpdate,
+  onOpenImport,
 }) => {
   const {
     session,
@@ -1005,6 +1007,16 @@ export const AccountView: React.FC<AccountViewProps> = ({
             <Upload size={14} />
             Restore from backup
           </button>
+          {onOpenImport && (
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--accent)] hover:opacity-90 cursor-pointer"
+            >
+              <Upload size={14} />
+              Import from Excel / Word / PDF / Image
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"

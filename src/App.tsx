@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff, X } from 'lucide-react';
+import { Check, FileUp, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff, X } from 'lucide-react';
 import { AccountView } from './components/AccountView';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardView } from './components/DashboardView';
@@ -7,6 +7,7 @@ import { DocumentsView } from './components/DocumentsView';
 import { EntityModal } from './components/EntityModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { ImportDataModal } from './components/ImportDataModal';
 import { LedgerModal } from './components/LedgerModal';
 import { ListView } from './components/ListView';
 import { MaintenanceView } from './components/MaintenanceView';
@@ -58,6 +59,7 @@ const MainShell: React.FC = () => {
 
   const [printTarget, setPrintTarget] = useState<PrintTarget | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [ledgerEdit, setLedgerEdit] = useState<LedgerEntry | null>(null);
   const [openDocId, setOpenDocId] = useState<string | null>(null);
 
@@ -273,6 +275,15 @@ const MainShell: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setImportOpen(true)}
+              title="Import data from Excel, Word, PDF, or Image"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap"
+            >
+              <FileUp size={14} />
+              <span className="hidden sm:inline">Import File</span>
+            </button>
+            <button
+              type="button"
               onClick={() => openNewTrip()}
               className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
             >
@@ -332,6 +343,7 @@ const MainShell: React.FC = () => {
             <DocumentsView
               initialDocId={openDocId}
               onClearInitialDoc={() => setOpenDocId(null)}
+              onOpenImport={() => setImportOpen(true)}
             />
           )}
           {activeRoute === 'print' && <PrintCenterView onPrint={setPrintTarget} />}
@@ -345,6 +357,7 @@ const MainShell: React.FC = () => {
               updateError={appUpdate.updateError}
               onCheckForUpdates={appUpdate.checkForUpdates}
               onApplyUpdate={appUpdate.applyUpdate}
+              onOpenImport={() => setImportOpen(true)}
             />
           )}
         </main>
@@ -394,6 +407,8 @@ const MainShell: React.FC = () => {
           onClose={() => setLedgerEdit(null)}
         />
       )}
+
+      {importOpen && <ImportDataModal onClose={() => setImportOpen(false)} />}
 
       {/* Toast Notification */}
       {toast && (
