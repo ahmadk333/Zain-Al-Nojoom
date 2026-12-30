@@ -182,6 +182,53 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["ownerId", "type", "date", "ts", "category", "title", "amount", "createdAt", "updatedAt"]
+    },
+    "DriverPortal": {
+      "title": "DriverPortal",
+      "description": "Shareable portal code linking the driver mobile upload app to a company workspace.",
+      "type": "object",
+      "properties": {
+        "portalCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["portalCode", "ownerId", "companyName", "active", "createdAt", "updatedAt"]
+    },
+    "DriverSubmission": {
+      "title": "DriverSubmission",
+      "description": "Loaded container photo, diesel receipt, odometer/dashboard photo, GPS location, or document uploaded by a driver from mobile.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "portalCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedByEmail": { "type": "string", "maxLength": 160 },
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "truckPlate": { "type": "string", "maxLength": 40 },
+        "containerNo": { "type": "string", "maxLength": 60 },
+        "tripNo": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "enum": ["Loaded Container", "Diesel Receipt", "Dashboard / Odometer", "POD / Delivery Note", "Location Check-in", "Damage / Issue", "Other Document"] },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "odometerKm": { "type": "number" },
+        "dieselAmount": { "type": "number" },
+        "dieselLiters": { "type": "number" },
+        "locationText": { "type": "string", "maxLength": 240 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "mapUrl": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentMime": { "type": "string", "maxLength": 100 },
+        "attachmentDataUrl": { "type": "string", "maxLength": 750000 },
+        "status": { "type": "string", "enum": ["Pending", "Reviewed", "Filed"] },
+        "filedRef": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "portalCode", "submittedByUid", "driverName", "category", "monthKey", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -212,6 +259,14 @@
     "/users/{userId}/ledger/{entryId}": {
       "schema": { "$ref": "#/entities/LedgerEntry" },
       "description": "Incoming sales and outgoing expense cashbook entries owned by userId."
+    },
+    "/driverPortals/{portalCode}": {
+      "schema": { "$ref": "#/entities/DriverPortal" },
+      "description": "Active driver portal codes mapping mobile drivers to a company workspace ownerId."
+    },
+    "/users/{userId}/driverSubmissions/{subId}": {
+      "schema": { "$ref": "#/entities/DriverSubmission" },
+      "description": "Photos, diesel receipts, odometer readings, GPS locations, and documents submitted by drivers to userId."
     }
   }
 }

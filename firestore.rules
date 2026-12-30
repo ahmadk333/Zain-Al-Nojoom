@@ -228,6 +228,60 @@ service cloud.firestore {
         && data.updatedAt is number && data.updatedAt >= 0;
     }
 
+    // Validation blueprint: DriverPortal
+    function isValidPortal(data, portalCode) {
+      return portalCode is string && portalCode.size() >= 4 && portalCode.size() <= 24 && portalCode.matches('^[A-Z0-9\\-]+$')
+        && data.keys().hasAll(['portalCode', 'ownerId', 'companyName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['portalCode', 'ownerId', 'companyName', 'active', 'createdAt', 'updatedAt'])
+        && data.portalCode == portalCode
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.active is bool
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    // Validation blueprint: DriverSubmission
+    function isValidDriverSubmission(data, userId) {
+      return data.size() <= 25
+        && data.keys().hasAll(['ownerId', 'portalCode', 'submittedByUid', 'driverName', 'category', 'monthKey', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'portalCode', 'submittedByUid', 'submittedByEmail', 'driverName', 'truckPlate', 'containerNo', 'tripNo', 'category', 'monthKey', 'odometerKm', 'dieselAmount', 'dieselLiters', 'locationText', 'lat', 'lng', 'mapUrl', 'notes', 'attachmentName', 'attachmentMime', 'attachmentDataUrl', 'status', 'filedRef', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.portalCode is string && data.portalCode.size() >= 4 && data.portalCode.size() <= 24
+        && data.submittedByUid is string && data.submittedByUid.size() >= 1 && data.submittedByUid.size() <= 128
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 120
+        && data.category in ['Loaded Container', 'Diesel Receipt', 'Dashboard / Odometer', 'POD / Delivery Note', 'Location Check-in', 'Damage / Issue', 'Other Document']
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.status in ['Pending', 'Reviewed', 'Filed']
+        && data.get('attachmentDataUrl', '') is string && data.get('attachmentDataUrl', '').size() <= 750000
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 1000
+        && data.get('mapUrl', '') is string && data.get('mapUrl', '').size() <= 400
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function portalMatchesOwner(portalCode, userId) {
+      return portalCode is string && portalCode.size() >= 4 && portalCode.size() <= 24
+        && exists(/databases/$(database)/documents/driverPortals/$(portalCode))
+        && get(/databases/$(database)/documents/driverPortals/$(portalCode)).data.ownerId == userId
+        && get(/databases/$(database)/documents/driverPortals/$(portalCode)).data.active == true;
+    }
+
+    match /driverPortals/{portalCode} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidPortal(incoming(), portalCode)
+        && incoming().ownerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && existing().ownerId == request.auth.uid
+        && isValidPortal(incoming(), portalCode)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'active', 'updatedAt']);
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
     match /users/{userId} {
       // No blanket reads or writes on parent user doc
       allow read, write: if false;
@@ -330,6 +384,24 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'kind', 'mimeType', 'fileName', 'fileSize', 'url', 'textContent', 'dataUrl', 'hasLocalFile', 'notes', 'sample', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /driverSubmissions/{subId} {
+        allow get: if isValidId(subId) && (isOwner(userId) || (isSignedIn() && resource.data.submittedByUid == request.auth.uid));
+        allow list: if (isOwner(userId) && resource.data.ownerId == request.auth.uid)
+          || (isSignedIn() && resource.data.submittedByUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(subId)
+          && isValidDriverSubmission(incoming(), userId)
+          && incoming().submittedByUid == request.auth.uid
+          && incoming().status == 'Pending'
+          && (isOwner(userId) || portalMatchesOwner(incoming().portalCode, userId));
+        allow update: if isOwner(userId) && isValidId(subId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().submittedByUid == existing().submittedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().status in ['Pending', 'Reviewed', 'Filed']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'filedRef', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(subId);
       }
     }
   }

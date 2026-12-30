@@ -10,13 +10,15 @@ export type EntityCollectionKey = Exclude<CollectionKey, 'trips' | 'ledger' | 'd
 
 export type RouteKey =
   | 'dashboard'
+  | 'monthly'
   | 'trips'
-  | 'maintenance'
-  | 'sales'
   | 'trucks'
   | 'drivers'
   | 'containers'
   | 'places'
+  | 'driver-uploads'
+  | 'maintenance'
+  | 'sales'
   | 'documents'
   | 'print'
   | 'account';
@@ -33,6 +35,15 @@ export type CustomerPaymentStatus = 'Paid' | 'Pending' | 'Invoiced' | '';
 export type DriverPaymentStatus = 'Paid' | 'Pending' | '';
 export type FontPresetId = 'default' | 'inter' | 'poppins' | 'roboto' | 'jakarta' | 'cairo';
 export type FontScaleId = 'compact' | 'normal' | 'large';
+export type DriverUploadCategory =
+  | 'Loaded Container'
+  | 'Diesel Receipt'
+  | 'Dashboard / Odometer'
+  | 'POD / Delivery Note'
+  | 'Location Check-in'
+  | 'Damage / Issue'
+  | 'Other Document';
+export type DriverSubmissionStatus = 'Pending' | 'Reviewed' | 'Filed';
 
 export interface BaseRecord {
   id: string;
@@ -175,6 +186,44 @@ export interface CompanyDocument extends BaseRecord {
   dataUrl?: string;
   hasLocalFile?: boolean;
   notes?: string;
+}
+
+export interface DriverPortalConfig {
+  portalCode: string;
+  ownerId: string;
+  companyName: string;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DriverSubmission {
+  id: string;
+  ownerId: string;
+  portalCode: string;
+  submittedByUid: string;
+  submittedByEmail?: string;
+  driverName: string;
+  truckPlate: string;
+  containerNo: string;
+  tripNo: string;
+  category: DriverUploadCategory;
+  monthKey: string;
+  odometerKm?: number;
+  dieselAmount?: number;
+  dieselLiters?: number;
+  locationText?: string;
+  lat?: number;
+  lng?: number;
+  mapUrl?: string;
+  notes?: string;
+  attachmentName?: string;
+  attachmentMime?: string;
+  attachmentDataUrl?: string;
+  status: DriverSubmissionStatus;
+  filedRef?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface FleetData {

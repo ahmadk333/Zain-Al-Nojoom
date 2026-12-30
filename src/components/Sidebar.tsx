@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Box,
+  CalendarDays,
   Download,
   FolderOpen,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
   Printer,
   Route,
   Settings,
+  Smartphone,
   Sun,
   TrendingUp,
   Truck,
@@ -41,7 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { profile, session, branding, signOut } = useAuth();
-  const { data, ready, syncStatus, theme, toggleTheme } = useFleet();
+  const { data, ready, syncStatus, theme, toggleTheme, pendingUploadsCount } = useFleet();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
@@ -50,8 +52,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.FC<{ size?: number; className?: string }>;
     count?: number;
+    badge?: boolean;
   }> = [
     { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { key: 'monthly', label: 'Monthly Details', icon: CalendarDays },
     { key: 'trips', label: 'Trips', icon: Route, count: ready ? data.trips.length : undefined },
     { key: 'trucks', label: 'Trucks', icon: Truck, count: ready ? data.trucks.length : undefined },
     { key: 'drivers', label: 'Drivers', icon: Users, count: ready ? data.drivers.length : undefined },
@@ -62,6 +66,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       count: ready ? data.containers.length : undefined,
     },
     { key: 'places', label: 'Places & Locations', icon: MapPin, count: ready ? data.places.length : undefined },
+    {
+      key: 'driver-uploads',
+      label: 'Driver Uploads',
+      icon: Smartphone,
+      count: pendingUploadsCount > 0 ? pendingUploadsCount : undefined,
+      badge: pendingUploadsCount > 0,
+    },
     { key: 'maintenance', label: 'Maintenance', icon: Wrench },
     { key: 'sales', label: 'Sales & Cost', icon: TrendingUp },
     {
@@ -170,7 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <nav className="mt-5 space-y-0.5" aria-label="Primary navigation">
-          {navItems.map(({ key, label, icon: Icon, count }) => {
+          {navItems.map(({ key, label, icon: Icon, count, badge }) => {
             const active = activeRoute === key;
             return (
               <button
@@ -189,7 +200,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="truncate">{label}</span>
                 </span>
                 {count !== undefined && (
-                  <span className="font-mono-tab text-xs text-[#9ec0d6]">{count}</span>
+                  <span
+                    className={
+                      badge
+                        ? 'rounded bg-[#e5b04a] px-1.5 py-0.5 font-mono-tab text-[10px] font-bold text-[#143042]'
+                        : 'font-mono-tab text-xs text-[#9ec0d6]'
+                    }
+                  >
+                    {count}
+                  </span>
                 )}
               </button>
             );

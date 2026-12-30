@@ -4,6 +4,8 @@ import { AccountView } from './components/AccountView';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardView } from './components/DashboardView';
 import { DocumentsView } from './components/DocumentsView';
+import { DriverMobileApp } from './components/DriverMobileApp';
+import { DriverUploadsView } from './components/DriverUploadsView';
 import { EntityModal } from './components/EntityModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -11,6 +13,7 @@ import { ImportDataModal } from './components/ImportDataModal';
 import { LedgerModal } from './components/LedgerModal';
 import { ListView } from './components/ListView';
 import { MaintenanceView } from './components/MaintenanceView';
+import { MonthlyView } from './components/MonthlyView';
 import { PrintCenterView } from './components/PrintCenterView';
 import { PrintModal } from './components/PrintModal';
 import { SalesCostView } from './components/SalesCostView';
@@ -23,13 +26,15 @@ import { EntityCollectionKey, LedgerEntry, PrintTarget, RouteKey, Trip } from '.
 
 const ROUTE_TITLES: Record<RouteKey, string> = {
   dashboard: 'Dashboard',
+  monthly: 'Monthly Details',
   trips: 'Trips',
-  maintenance: 'Maintenance & Costs',
-  sales: 'Sales & Cost',
   trucks: 'Trucks',
   drivers: 'Drivers',
   containers: 'Containers',
   places: 'Places & Locations',
+  'driver-uploads': 'Driver Uploads',
+  maintenance: 'Maintenance & Costs',
+  sales: 'Sales & Cost',
   documents: 'Documents',
   print: 'Print Center',
   account: 'Settings',
@@ -43,6 +48,17 @@ const MainShell: React.FC = () => {
 
   const [activeRoute, setActiveRoute] = useState<RouteKey>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [driverMode, setDriverMode] = useState<{ active: boolean; code: string }>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return {
+        active: p.get('mode') === 'driver',
+        code: (p.get('code') || '').trim().toUpperCase(),
+      };
+    } catch {
+      return { active: false, code: '' };
+    }
+  });
 
   // Modals
   const [tripModal, setTripModal] = useState<{
@@ -61,6 +77,7 @@ const MainShell: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [ledgerEdit, setLedgerEdit] = useState<LedgerEntry | null>(null);
+  const [ledgerNewDate, setLedgerNewDate] = useState<string | null>(null);
   const [openDocId, setOpenDocId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -166,6 +183,28 @@ const MainShell: React.FC = () => {
       )}
     </div>
   ) : null;
+
+  if (driverMode.active) {
+    return (
+      <>
+        <DriverMobileApp
+          initialCode={driverMode.code}
+          onExitDriverMode={() => {
+            setDriverMode({ active: false, code: '' });
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('mode');
+              url.searchParams.delete('code');
+              window.history.replaceState({}, '', url.toString());
+            } catch {
+              // ignore
+            }
+          }}
+        />
+        {updateBanner}
+      </>
+    );
+  }
 
   if (!authReady) {
     return (
@@ -315,6 +354,23 @@ const MainShell: React.FC = () => {
               onPrint={setPrintTarget}
             />
           )}
+          {activeRoute === 'monthly' && (
+            <MonthlyView
+              onNewTripForMonth={() => openNewTrip()}
+              onEditTrip={openEditTrip}
+              onNewExpenseForMonth={(monthKey) => setLedgerNewDate(`${monthKey}-01`)}
+              onEditLedger={(entry) => setLedgerEdit(entry)}
+              onNavigateUploads={() => setActiveRoute('driver-uploads')}
+              onPrint={setPrintTarget}
+            />
+          )}
+          {activeRoute === 'driver-uploads' && (
+            <DriverUploadsView
+              onOpenDriverPreview={(code) =>
+                setDriverMode({ active: true, code: code || '' })
+              }
+            />
+          )}
           {(activeRoute === 'trips' ||
             activeRoute === 'trucks' ||
             activeRoute === 'drivers' ||
@@ -400,11 +456,15 @@ const MainShell: React.FC = () => {
         />
       )}
 
-      {ledgerEdit && (
+      {(ledgerEdit || ledgerNewDate) && (
         <LedgerModal
           entry={ledgerEdit}
-          defaultType={ledgerEdit.type}
-          onClose={() => setLedgerEdit(null)}
+          defaultType={ledgerEdit ? ledgerEdit.type : 'expense'}
+          defaultDate={ledgerNewDate || undefined}
+          onClose={() => {
+            setLedgerEdit(null);
+            setLedgerNewDate(null);
+          }}
         />
       )}
 

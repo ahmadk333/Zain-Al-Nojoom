@@ -39,11 +39,21 @@ import {
   readOfflineSyncQueue,
   saveLocalFleet,
 } from '../lib/localStore';
+import {
+  generatePortalCode,
+  loadLocalDriverSubmissions,
+  loadLocalPortal,
+  saveLocalDriverSubmissions,
+  saveLocalPortal,
+} from '../lib/driverPortal';
 import { applyAppearance } from '../lib/theme';
 import { buildZainNov2026Data, ZAIN_NOV_2026_IMPORT_FLAG } from '../lib/zainData';
 import {
   CollectionKey,
   DerivedFleet,
+  DriverPortalConfig,
+  DriverSubmission,
+  DriverSubmissionStatus,
   FleetData,
   Place,
   SyncStatus,
@@ -94,6 +104,18 @@ interface FleetContextValue {
   toast: ToastItem | null;
   showToast: (message: string, kind?: 'info' | 'bad') => void;
   dismissToast: () => void;
+  driverSubmissions: DriverSubmission[];
+  pendingUploadsCount: number;
+  portalConfig: DriverPortalConfig | null;
+  ensureDriverPortal: () => Promise<DriverPortalConfig | null>;
+  rotateDriverPortal: () => Promise<DriverPortalConfig | null>;
+  toggleDriverPortalActive: (active: boolean) => Promise<void>;
+  updateDriverSubmissionStatus: (
+    id: string,
+    status: DriverSubmissionStatus,
+    filedRef?: string
+  ) => Promise<void>;
+  deleteDriverSubmission: (id: string) => Promise<void>;
 }
 
 const FleetContext = createContext<FleetContextValue | null>(null);
@@ -121,6 +143,8 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toastTimerRef = useRef<number | null>(null);
   const latestDataRef = useRef<FleetData>(data);
   latestDataRef.current = data;
+  const [driverSubmissions, setDriverSubmissions] = useState<DriverSubmission[]>([]);
+  const [portalConfig, setPortalConfig] = useState<DriverPortalConfig | null>(null);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -1023,6 +1047,216 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [session, showToast]);
 
+  // Subscribe to Driver Mobile App portal config & incoming driver submissions
+  useEffect(() => {
+    if (!authReady || !session) {
+      setDriverSubmissions([]);
+      setPortalConfig(null);
+      return;
+    }
+    const uid = session.uid;
+    if (session.mode === 'local') {
+      setDriverSubmissions(loadLocalDriverSubmissions(uid));
+      setPortalConfig(loadLocalPortal(uid));
+      return;
+    }
+
+    const cachedSubs = loadLocalDriverSubmissions(uid);
+    if (cachedSubs.length > 0) setDriverSubmissions(cachedSubs);
+    const cachedPortal = loadLocalPortal(uid);
+    if (cachedPortal) setPortalConfig(cachedPortal);
+
+    const subsRef = collection(db, 'users', uid, 'driverSubmissions');
+    const subsQuery = query(subsRef, where('ownerId', '==', uid), limit(200));
+    const unsubSubs = onSnapshot(
+      subsQuery,
+      (snap) => {
+        const items = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<DriverSubmission, 'id'>), id: d.id }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setDriverSubmissions(items);
+        saveLocalDriverSubmissions(uid, items);
+      },
+      (err) => {
+        console.warn('Driver submissions listener deferred:', err);
+      }
+    );
+
+    const portalsQuery = query(
+      collection(db, 'driverPortals'),
+      where('ownerId', '==', uid),
+      limit(5)
+    );
+    const unsubPortal = onSnapshot(
+      portalsQuery,
+      (snap) => {
+        if (snap.empty) {
+          setPortalConfig(null);
+          saveLocalPortal(uid, null);
+          return;
+        }
+        const docs = snap.docs.map((d) => d.data() as DriverPortalConfig);
+        docs.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        setPortalConfig(docs[0]);
+        saveLocalPortal(uid, docs[0]);
+      },
+      (err) => {
+        console.warn('Driver portal listener deferred:', err);
+      }
+    );
+
+    return () => {
+      unsubSubs();
+      unsubPortal();
+    };
+  }, [authReady, session]);
+
+  const ensureDriverPortal = useCallback(async () => {
+    if (!session) return null;
+    if (portalConfig) return portalConfig;
+    const now = Date.now();
+    const cfg: DriverPortalConfig = {
+      portalCode: generatePortalCode('ZN'),
+      ownerId: session.uid,
+      companyName: (branding.appName || 'Zain Al Nojoom').slice(0, 120),
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPortalConfig(cfg);
+    saveLocalPortal(session.uid, cfg);
+    if (session.mode === 'cloud') {
+      try {
+        await setDoc(doc(db, 'driverPortals', cfg.portalCode), cfg);
+        showToast(`Driver Mobile App enabled! Code: ${cfg.portalCode}`);
+      } catch (err) {
+        console.warn('Could not save driver portal:', err);
+        showToast('Could not activate Driver Mobile App online. Please try again.', 'bad');
+        return null;
+      }
+    } else {
+      showToast(`Driver Mobile App ready on this device. Code: ${cfg.portalCode}`);
+    }
+    return cfg;
+  }, [branding.appName, portalConfig, session, showToast]);
+
+  const rotateDriverPortal = useCallback(async () => {
+    if (!session) return null;
+    const oldCode = portalConfig?.portalCode;
+    const now = Date.now();
+    const nextCfg: DriverPortalConfig = {
+      portalCode: generatePortalCode('ZN'),
+      ownerId: session.uid,
+      companyName: (branding.appName || 'Zain Al Nojoom').slice(0, 120),
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPortalConfig(nextCfg);
+    saveLocalPortal(session.uid, nextCfg);
+    if (session.mode === 'cloud') {
+      try {
+        await setDoc(doc(db, 'driverPortals', nextCfg.portalCode), nextCfg);
+        if (oldCode && oldCode !== nextCfg.portalCode) {
+          await deleteDoc(doc(db, 'driverPortals', oldCode));
+        }
+        showToast(`Generated new driver code: ${nextCfg.portalCode}`);
+      } catch (err) {
+        console.warn('Could not rotate driver portal:', err);
+        showToast('Could not generate new driver code right now.', 'bad');
+        return null;
+      }
+    } else {
+      showToast(`Generated new driver code: ${nextCfg.portalCode}`);
+    }
+    return nextCfg;
+  }, [branding.appName, portalConfig?.portalCode, session, showToast]);
+
+  const toggleDriverPortalActive = useCallback(
+    async (active: boolean) => {
+      if (!session || !portalConfig) return;
+      const now = Date.now();
+      const nextCfg: DriverPortalConfig = { ...portalConfig, active, updatedAt: now };
+      setPortalConfig(nextCfg);
+      saveLocalPortal(session.uid, nextCfg);
+      if (session.mode === 'cloud') {
+        try {
+          await setDoc(doc(db, 'driverPortals', nextCfg.portalCode), nextCfg);
+          showToast(active ? 'Driver upload portal resumed.' : 'Driver upload portal paused.');
+        } catch (err) {
+          console.warn('Could not toggle driver portal:', err);
+          showToast('Could not update driver portal status.', 'bad');
+        }
+      } else {
+        showToast(active ? 'Driver upload portal resumed.' : 'Driver upload portal paused.');
+      }
+    },
+    [portalConfig, session, showToast]
+  );
+
+  const updateDriverSubmissionStatus = useCallback(
+    async (id: string, status: DriverSubmissionStatus, filedRef?: string) => {
+      if (!session) return;
+      const now = Date.now();
+      const target = driverSubmissions.find((s) => s.id === id);
+      if (!target) return;
+      const updated: DriverSubmission = {
+        ...target,
+        status,
+        filedRef: filedRef !== undefined ? filedRef.slice(0, 200) : target.filedRef || '',
+        updatedAt: now,
+      };
+      setDriverSubmissions((prev) => {
+        const next = prev.map((x) => (x.id === id ? updated : x));
+        saveLocalDriverSubmissions(session.uid, next);
+        return next;
+      });
+      if (session.mode === 'cloud') {
+        try {
+          await setDoc(
+            doc(db, 'users', session.uid, 'driverSubmissions', id),
+            {
+              status,
+              filedRef: updated.filedRef || '',
+              updatedAt: now,
+            },
+            { merge: true }
+          );
+        } catch (err) {
+          console.warn('Could not update submission status:', err);
+        }
+      }
+    },
+    [driverSubmissions, session]
+  );
+
+  const deleteDriverSubmission = useCallback(
+    async (id: string) => {
+      if (!session) return;
+      setDriverSubmissions((prev) => {
+        const next = prev.filter((x) => x.id !== id);
+        saveLocalDriverSubmissions(session.uid, next);
+        return next;
+      });
+      if (session.mode === 'cloud') {
+        try {
+          await deleteDoc(doc(db, 'users', session.uid, 'driverSubmissions', id));
+          showToast('Removed driver upload.');
+        } catch (err) {
+          console.warn('Could not delete submission:', err);
+        }
+      } else {
+        showToast('Removed driver upload.');
+      }
+    },
+    [session, showToast]
+  );
+
+  const pendingUploadsCount = useMemo(
+    () => driverSubmissions.filter((s) => s.status === 'Pending').length,
+    [driverSubmissions]
+  );
+
   return (
     <FleetContext.Provider
       value={{
@@ -1048,6 +1282,14 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toast,
         showToast,
         dismissToast,
+        driverSubmissions,
+        pendingUploadsCount,
+        portalConfig,
+        ensureDriverPortal,
+        rotateDriverPortal,
+        toggleDriverPortalActive,
+        updateDriverSubmissionStatus,
+        deleteDriverSubmission,
       }}
     >
       {children}

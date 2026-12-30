@@ -17,12 +17,14 @@ import { LedgerEntry, LedgerType } from '../types';
 interface LedgerModalProps {
   entry?: LedgerEntry | null;
   defaultType?: LedgerType;
+  defaultDate?: string;
   onClose: () => void;
 }
 
 export const LedgerModal: React.FC<LedgerModalProps> = ({
   entry,
   defaultType = 'income',
+  defaultDate,
   onClose,
 }) => {
   const { data, derived, putRecord, deleteRecord, showToast } = useFleet();
@@ -30,7 +32,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
   const currency = branding.currency || DEFAULT_CURRENCY;
 
   const [type, setType] = useState<LedgerType>(entry?.type || defaultType);
-  const [date, setDate] = useState(entry?.date || isoDate(Date.now()));
+  const [date, setDate] = useState(entry?.date || defaultDate || isoDate(Date.now()));
   const [category, setCategory] = useState(
     entry?.category || (defaultType === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0])
   );
