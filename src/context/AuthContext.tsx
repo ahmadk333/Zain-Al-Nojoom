@@ -170,6 +170,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       defaultFuelRate: 0.69,
       defaultDieselPrice: 1.66,
       accentColor: '#1f5f94',
+      sidebarColor: '',
+      sidebarStyle: 'striped',
+      sidebarWidth: 'normal',
+      bgPreset: 'default',
+      cornerStyle: 'normal',
       fontFamily: 'default',
       fontSize: 'normal',
     };

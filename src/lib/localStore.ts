@@ -20,6 +20,11 @@ export const DEFAULT_BRANDING: AppBranding = {
   defaultFuelRate: 0.69,
   defaultDieselPrice: 1.66,
   accentColor: '#1f5f94',
+  sidebarColor: '',
+  sidebarStyle: 'striped',
+  sidebarWidth: 'normal',
+  bgPreset: 'default',
+  cornerStyle: 'normal',
   fontFamily: 'default',
   fontSize: 'normal',
 };
@@ -36,10 +41,36 @@ export function loadBranding(): AppBranding {
     const rawLogo = typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl.trim() : '';
     const validFonts = ['default', 'inter', 'poppins', 'roboto', 'jakarta', 'cairo'] as const;
     const validScales = ['compact', 'normal', 'large'] as const;
+    const validSidebarStyles = ['striped', 'solid'] as const;
+    const validSidebarWidths = ['compact', 'normal', 'wide'] as const;
+    const validBgPresets = ['default', 'white', 'warm', 'cool', 'gray'] as const;
+    const validCornerStyles = ['sharp', 'normal', 'rounded'] as const;
     const accentColor =
       typeof parsed.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accentColor.trim())
         ? parsed.accentColor.trim().toLowerCase()
         : DEFAULT_BRANDING.accentColor;
+    const sidebarColor =
+      typeof parsed.sidebarColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.sidebarColor.trim())
+        ? parsed.sidebarColor.trim().toLowerCase()
+        : '';
+    const sidebarStyle = validSidebarStyles.includes(
+      parsed.sidebarStyle as typeof validSidebarStyles[number]
+    )
+      ? parsed.sidebarStyle
+      : DEFAULT_BRANDING.sidebarStyle;
+    const sidebarWidth = validSidebarWidths.includes(
+      parsed.sidebarWidth as typeof validSidebarWidths[number]
+    )
+      ? parsed.sidebarWidth
+      : DEFAULT_BRANDING.sidebarWidth;
+    const bgPreset = validBgPresets.includes(parsed.bgPreset as typeof validBgPresets[number])
+      ? parsed.bgPreset
+      : DEFAULT_BRANDING.bgPreset;
+    const cornerStyle = validCornerStyles.includes(
+      parsed.cornerStyle as typeof validCornerStyles[number]
+    )
+      ? parsed.cornerStyle
+      : DEFAULT_BRANDING.cornerStyle;
     const fontFamily = validFonts.includes(parsed.fontFamily as typeof validFonts[number])
       ? parsed.fontFamily
       : DEFAULT_BRANDING.fontFamily;
@@ -58,6 +89,11 @@ export function loadBranding(): AppBranding {
       defaultFuelRate: Number.isFinite(fuelRate) && fuelRate > 0 ? fuelRate : DEFAULT_BRANDING.defaultFuelRate,
       defaultDieselPrice: Number.isFinite(dieselPrice) && dieselPrice >= 0 ? dieselPrice : DEFAULT_BRANDING.defaultDieselPrice,
       accentColor,
+      sidebarColor,
+      sidebarStyle,
+      sidebarWidth,
+      bgPreset,
+      cornerStyle,
       fontFamily,
       fontSize,
     };

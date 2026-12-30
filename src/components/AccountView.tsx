@@ -31,8 +31,27 @@ import {
   downloadStandaloneHtml,
   normalizeGithubRepo,
 } from '../lib/standaloneExport';
-import { ACCENT_PRESETS, FONT_PRESETS, FONT_SCALES } from '../lib/theme';
-import { FleetData, FontPresetId, FontScaleId, UserRole } from '../types';
+import {
+  ACCENT_PRESETS,
+  BG_PRESETS,
+  CORNER_STYLES,
+  FONT_PRESETS,
+  FONT_SCALES,
+  resolveSidebarHex,
+  SIDEBAR_PRESETS,
+  SIDEBAR_STYLES,
+  SIDEBAR_WIDTHS,
+} from '../lib/theme';
+import {
+  BgPresetId,
+  CornerStyleId,
+  FleetData,
+  FontPresetId,
+  FontScaleId,
+  SidebarStyleId,
+  SidebarWidthId,
+  UserRole,
+} from '../types';
 import { Logo } from './Logo';
 
 const ROLES: UserRole[] = ['Owner', 'Fleet Manager', 'Dispatcher', 'Driver Coordinator'];
@@ -538,22 +557,27 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       </section>
 
-      {/* 1b. Theme Color & Font */}
+      {/* 1b. Side Color, Theme Color & Interface */}
       <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
           <h3 className="inline-flex items-center gap-2 font-display text-xl font-semibold uppercase tracking-wide">
             <Palette size={18} className="text-[var(--accent)]" />
-            Color &amp; Font
+            Side Color, Font &amp; Interface
           </h3>
           <button
             type="button"
             onClick={() => {
               handleBrandingChange({
                 accentColor: '#1f5f94',
+                sidebarColor: '',
+                sidebarStyle: 'striped',
+                sidebarWidth: 'normal',
+                bgPreset: 'default',
+                cornerStyle: 'normal',
                 fontFamily: 'default',
                 fontSize: 'normal',
               });
-              showToast('Color and font reset to defaults.');
+              showToast('Colors, sidebar, and interface reset to defaults.');
             }}
             className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
           >
@@ -562,9 +586,98 @@ export const AccountView: React.FC<AccountViewProps> = ({
           </button>
         </div>
 
+        {/* Live Interface Preview */}
+        <div className="rounded-lg border border-[var(--line)] overflow-hidden flex h-24 select-none">
+          <div
+            className="steel-band shrink-0 p-2.5 flex flex-col justify-between transition-[width,background-color] duration-150"
+            style={{
+              width:
+                branding.sidebarWidth === 'compact'
+                  ? '76px'
+                  : branding.sidebarWidth === 'wide'
+                    ? '110px'
+                    : '92px',
+            }}
+          >
+            <div className="h-2.5 w-12 rounded bg-[var(--band-btn-bg)] opacity-90" />
+            <div className="space-y-1.5">
+              <div className="h-2 w-full rounded bg-[var(--band-active)]" />
+              <div className="h-2 w-4/5 rounded bg-[var(--band-hover)]" />
+              <div className="h-2 w-3/5 rounded bg-[var(--band-hover)]" />
+            </div>
+          </div>
+          <div className="flex-1 bg-[var(--bg)] p-3 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-sm font-semibold uppercase tracking-wide text-[var(--ink)] truncate">
+                {branding.appName || 'Zain Al Nojoom'}
+              </span>
+              <span className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-[10px] font-semibold text-[var(--accent-ink)] shrink-0">
+                + New trip
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="h-7 rounded-md border border-[var(--line)] bg-[var(--surface)]" />
+              <div className="h-7 rounded-md border border-[var(--line)] bg-[var(--surface)]" />
+              <div className="h-7 rounded-md border border-[var(--line)] bg-[var(--surface)]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Left Side Panel Color */}
+        <div>
+          <span className="block text-xs font-semibold mb-2">
+            Side Panel Color <span className="font-normal text-[var(--ink-2)]">(left menu bar)</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {SIDEBAR_PRESETS.map((preset) => {
+              const currentSide = (branding.sidebarColor || '').toLowerCase();
+              const selected = currentSide === preset.hex.toLowerCase();
+              const swatchHex =
+                preset.hex || resolveSidebarHex({ accentColor: branding.accentColor, sidebarColor: '' }, theme === 'dark');
+              const isLightSwatch = preset.id === 'light';
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleBrandingChange({ sidebarColor: preset.hex })}
+                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[var(--ink)] bg-[var(--surface-2)] font-semibold'
+                      : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]/60'
+                  }`}
+                >
+                  <span
+                    className="h-4 w-4 rounded-full border border-black/20 shrink-0 flex items-center justify-center"
+                    style={{ backgroundColor: swatchHex }}
+                  >
+                    {selected && (
+                      <Check size={10} className={isLightSwatch ? 'text-[#142428]' : 'text-white'} />
+                    )}
+                  </span>
+                  {preset.label}
+                </button>
+              );
+            })}
+            <label className="inline-flex items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium cursor-pointer hover:bg-[var(--surface-2)]/60">
+              <input
+                type="color"
+                value={resolveSidebarHex(branding, false)}
+                onChange={(e) => handleBrandingChange({ sidebarColor: e.target.value })}
+                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                aria-label="Pick custom side panel color"
+              />
+              <span className="font-mono-tab">
+                {branding.sidebarColor ? branding.sidebarColor.toUpperCase() : 'CUSTOM'}
+              </span>
+            </label>
+          </div>
+        </div>
+
         {/* Accent Color Swatches + Custom Picker */}
         <div>
-          <span className="block text-xs font-semibold mb-2">Brand &amp; Theme Color</span>
+          <span className="block text-xs font-semibold mb-2">
+            Primary &amp; Button Color <span className="font-normal text-[var(--ink-2)]">(buttons, links &amp; highlights)</span>
+          </span>
           <div className="flex flex-wrap items-center gap-2">
             {ACCENT_PRESETS.map((preset) => {
               const selected =
@@ -603,8 +716,153 @@ export const AccountView: React.FC<AccountViewProps> = ({
           </div>
         </div>
 
+        {/* Interface Layout Controls */}
+        <div className="grid sm:grid-cols-2 gap-4 border-t border-[var(--line)] pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="block text-xs font-semibold">Display Mode</span>
+              <span className="block text-[11px] text-[var(--ink-2)]">Light or dark workspace</span>
+            </div>
+            <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme === 'dark') toggleTheme();
+                }}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                  theme !== 'dark'
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Sun size={12} /> Light
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (theme !== 'dark') toggleTheme();
+                }}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                  theme === 'dark'
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Moon size={12} /> Dark
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="block text-xs font-semibold">Side Panel Style</span>
+              <span className="block text-[11px] text-[var(--ink-2)]">Striped ridges or flat solid</span>
+            </div>
+            <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+              {SIDEBAR_STYLES.map((st) => {
+                const selected = (branding.sidebarStyle || 'striped') === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleBrandingChange({ sidebarStyle: st.id as SidebarStyleId })}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="block text-xs font-semibold">Side Panel Width</span>
+              <span className="block text-[11px] text-[var(--ink-2)]">Space for navigation labels</span>
+            </div>
+            <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+              {SIDEBAR_WIDTHS.map((w) => {
+                const selected = (branding.sidebarWidth || 'normal') === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => handleBrandingChange({ sidebarWidth: w.id as SidebarWidthId })}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="block text-xs font-semibold">Corner Style</span>
+              <span className="block text-[11px] text-[var(--ink-2)]">Cards, buttons &amp; input edges</span>
+            </div>
+            <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+              {CORNER_STYLES.map((c) => {
+                const selected = (branding.cornerStyle || 'normal') === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleBrandingChange({ cornerStyle: c.id as CornerStyleId })}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Page Background Tint */}
+        <div className="border-t border-[var(--line)] pt-4">
+          <span className="block text-xs font-semibold mb-2">Page Background</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {BG_PRESETS.map((bg) => {
+              const selected = (branding.bgPreset || 'default') === bg.id;
+              const swatch = theme === 'dark' ? bg.darkBg : bg.lightBg;
+              return (
+                <button
+                  key={bg.id}
+                  type="button"
+                  onClick={() => handleBrandingChange({ bgPreset: bg.id as BgPresetId })}
+                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[var(--ink)] bg-[var(--surface-2)] font-semibold'
+                      : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]/60'
+                  }`}
+                >
+                  <span
+                    className="h-4 w-4 rounded-full border border-black/20 shrink-0"
+                    style={{ backgroundColor: swatch }}
+                  />
+                  {bg.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Font Family */}
-        <div>
+        <div className="border-t border-[var(--line)] pt-4">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2">
             <Type size={13} className="text-[var(--accent)]" />
             Font Family

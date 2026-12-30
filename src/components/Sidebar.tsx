@@ -132,10 +132,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     .join('');
 
   const content = (
-    <div className="steel-band flex h-full w-64 flex-col justify-between select-none">
+    <div className="steel-band flex h-full w-[var(--band-width)] flex-col justify-between select-none transition-[width,background-color] duration-150">
       {/* Top: Brand + Primary Action + Navigation */}
       <div className="flex flex-col min-h-0 flex-1 overflow-y-auto px-3.5 py-4">
-        <div className="flex items-center justify-between gap-2 px-1.5 pb-4 border-b border-white/15">
+        <div className="flex items-center justify-between gap-2 px-1.5 pb-4 border-b border-[var(--band-border)]">
           <button
             type="button"
             onClick={() => handleNav('dashboard')}
@@ -152,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ) : (
               <>
                 <Logo size={32} alt={branding.appName} className="shrink-0" />
-                <span className="font-display text-2xl font-bold uppercase tracking-[0.07em] leading-none text-white truncate">
+                <span className="font-display text-2xl font-bold uppercase tracking-[0.07em] leading-none text-[var(--band-ink)] truncate">
                   {branding.appName || 'Zain Al Nojoom'}
                 </span>
               </>
@@ -161,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="lg:hidden p-1.5 rounded text-white/80 hover:bg-white/10 cursor-pointer"
+            className="lg:hidden p-1.5 rounded text-[var(--band-ink)] opacity-80 hover:bg-[var(--band-hover)] cursor-pointer"
             aria-label="Close navigation menu"
           >
             <X size={20} />
@@ -174,7 +174,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onNewTrip();
             onCloseMobile();
           }}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-[#eef6fb] px-4 py-2.5 text-sm font-semibold text-[#143042] hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-[var(--band-btn-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--band-btn-ink)] hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
         >
           <Plus size={16} />
           New trip
@@ -191,20 +191,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-white/15 text-white'
-                    : 'text-[#c2d8e6] hover:bg-white/8 hover:text-white'
+                    ? 'bg-[var(--band-active)] text-[var(--band-active-ink)]'
+                    : 'text-[var(--band-muted)] hover:bg-[var(--band-hover)] hover:text-[var(--band-ink)]'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <Icon size={17} className={active ? 'text-[#6cb2ea]' : 'text-[#8cb1c7]'} />
+                  <Icon
+                    size={17}
+                    className={active ? 'text-[var(--band-icon-active)]' : 'text-[var(--band-icon)]'}
+                  />
                   <span className="truncate">{label}</span>
                 </span>
                 {count !== undefined && (
                   <span
                     className={
                       badge
-                        ? 'rounded bg-[#e5b04a] px-1.5 py-0.5 font-mono-tab text-[10px] font-bold text-[#143042]'
-                        : 'font-mono-tab text-xs text-[#9ec0d6]'
+                        ? 'rounded bg-[#e5b04a] px-1.5 py-0.5 font-mono-tab text-[10px] font-bold text-[#142428]'
+                        : 'font-mono-tab text-xs text-[var(--band-muted)]'
                     }
                   >
                     {count}
@@ -217,14 +220,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Direct standalone offline software install (no Chrome Web Store required) */}
         {!isInstalled && (
-          <div className="mt-5 pt-4 border-t border-white/12">
+          <div className="mt-5 pt-4 border-t border-[var(--band-border)]">
             <button
               type="button"
               onClick={() => {
                 if (isInstallable) void install();
                 else setShowInstallGuide(true);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-white/25 bg-white/5 px-3 py-2 text-xs font-medium text-[#eef6fb] hover:bg-white/12 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-[var(--band-border)] bg-[var(--band-hover)] px-3 py-2 text-xs font-medium text-[var(--band-ink)] hover:opacity-85 transition-opacity cursor-pointer whitespace-nowrap"
             >
               <Download size={14} />
               Install Offline App
@@ -234,8 +237,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom: Account & Real Connectivity Status */}
-      <div className="border-t border-white/15 px-3.5 py-3.5 space-y-2.5">
-        <div className="flex items-center gap-2 px-1.5 text-xs text-[#c2d8e6]">
+      <div className="border-t border-[var(--band-border)] px-3.5 py-3.5 space-y-2.5">
+        <div className="flex items-center gap-2 px-1.5 text-xs text-[var(--band-muted)]">
           <span className={`h-2 w-2 rounded-full shrink-0 ${syncDotClass}`} />
           <span className="truncate">{syncText}</span>
         </div>
@@ -244,17 +247,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => handleNav('account')}
           className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors cursor-pointer ${
-            activeRoute === 'account' ? 'bg-white/15' : 'hover:bg-white/10'
+            activeRoute === 'account' ? 'bg-[var(--band-active)]' : 'hover:bg-[var(--band-hover)]'
           }`}
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#6cb2ea]/25 font-display text-sm font-bold text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--band-avatar-bg)] font-display text-sm font-bold text-[var(--band-avatar-ink)]">
             {initials || <UserCheck size={15} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-white leading-tight">
+            <p className="truncate text-sm font-medium text-[var(--band-ink)] leading-tight">
               {profile?.fullName || 'Account'}
             </p>
-            <p className="truncate text-xs text-[#9ec0d6] leading-tight mt-0.5">
+            <p className="truncate text-xs text-[var(--band-muted)] leading-tight mt-0.5">
               {profile?.role || 'Dispatcher'} · {session?.mode === 'cloud' ? 'Cloud' : 'Local'}
             </p>
           </div>
@@ -264,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={toggleTheme}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-white/20 px-2 py-1.5 text-xs font-medium text-[#eef6fb] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 rounded-md border border-[var(--band-border)] px-2 py-1.5 text-xs font-medium text-[var(--band-ink)] hover:bg-[var(--band-hover)] transition-colors cursor-pointer whitespace-nowrap"
           >
             {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
             {theme === 'dark' ? 'Light' : 'Dark'}
@@ -272,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => void signOut()}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-white/20 px-2 py-1.5 text-xs font-medium text-[#eef6fb] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 rounded-md border border-[var(--band-border)] px-2 py-1.5 text-xs font-medium text-[var(--band-ink)] hover:bg-[var(--band-hover)] transition-colors cursor-pointer whitespace-nowrap"
           >
             <LogOut size={13} />
             Sign out

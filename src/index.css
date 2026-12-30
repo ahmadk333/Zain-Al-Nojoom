@@ -21,6 +21,20 @@
   --band: #143042;
   --band-ink: #eef6fb;
   --band-muted: #9ec0d6;
+  --band-icon: #8cb1c7;
+  --band-icon-active: #6cb2ea;
+  --band-border: rgba(255, 255, 255, 0.14);
+  --band-hover: rgba(255, 255, 255, 0.09);
+  --band-active: rgba(255, 255, 255, 0.15);
+  --band-active-ink: #ffffff;
+  --band-btn-bg: #eef6fb;
+  --band-btn-ink: #143042;
+  --band-avatar-bg: rgba(255, 255, 255, 0.18);
+  --band-avatar-ink: #ffffff;
+  --band-width: 256px;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 6px;
+  --ui-radius-lg: 8px;
   --ridge: rgba(255, 255, 255, 0.045);
   --ok: #1e7a4c;
   --ok-soft: #d8efe2;
@@ -45,6 +59,16 @@
   --band: #0b222f;
   --band-ink: #e6f2f9;
   --band-muted: #8cb1c7;
+  --band-icon: #8cb1c7;
+  --band-icon-active: #6cb2ea;
+  --band-border: rgba(255, 255, 255, 0.14);
+  --band-hover: rgba(255, 255, 255, 0.09);
+  --band-active: rgba(255, 255, 255, 0.15);
+  --band-active-ink: #ffffff;
+  --band-btn-bg: #eef6fb;
+  --band-btn-ink: #0b222f;
+  --band-avatar-bg: rgba(255, 255, 255, 0.18);
+  --band-avatar-ink: #ffffff;
   --ridge: rgba(255, 255, 255, 0.035);
   --ok: #58c58a;
   --ok-soft: #173a29;
@@ -79,6 +103,17 @@ body {
     transparent 4px 12px
   );
   color: var(--band-ink);
+}
+
+/* Dynamic corner roundness controlled from Settings -> Sidebar Color & Interface */
+.rounded-lg {
+  border-radius: var(--ui-radius-lg);
+}
+.rounded-md {
+  border-radius: var(--ui-radius-md);
+}
+.rounded {
+  border-radius: var(--ui-radius-sm);
 }
 
 .font-display {

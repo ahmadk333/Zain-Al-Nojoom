@@ -236,6 +236,11 @@ export interface FleetData {
   documents: CompanyDocument[];
 }
 
+export type SidebarStyleId = 'striped' | 'solid';
+export type SidebarWidthId = 'compact' | 'normal' | 'wide';
+export type BgPresetId = 'default' | 'white' | 'warm' | 'cool' | 'gray';
+export type CornerStyleId = 'sharp' | 'normal' | 'rounded';
+
 export interface AppBranding {
   appName: string;
   tagline: string;
@@ -248,6 +253,11 @@ export interface AppBranding {
   defaultFuelRate: number;
   defaultDieselPrice: number;
   accentColor?: string;
+  sidebarColor?: string;
+  sidebarStyle?: SidebarStyleId;
+  sidebarWidth?: SidebarWidthId;
+  bgPreset?: BgPresetId;
+  cornerStyle?: CornerStyleId;
   fontFamily?: FontPresetId;
   fontSize?: FontScaleId;
 }
