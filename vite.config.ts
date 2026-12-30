@@ -12,7 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'driver-manifest.webmanifest'],
         manifest: {
           id: '/',
           name: 'Zain Al Nojoom',

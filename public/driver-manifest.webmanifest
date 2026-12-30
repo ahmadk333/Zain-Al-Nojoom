@@ -1,0 +1,33 @@
+{
+  "id": "/?mode=driver",
+  "name": "Zain Nojoom Driver",
+  "short_name": "Zain Driver",
+  "description": "Mobile upload app for drivers to send loaded container photos, diesel receipts, dashboard KM, GPS locations, and delivery documents directly to the office.",
+  "theme_color": "#143042",
+  "background_color": "#edf1f1",
+  "display": "standalone",
+  "orientation": "portrait",
+  "categories": ["business", "productivity", "utilities"],
+  "start_url": "/?mode=driver",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

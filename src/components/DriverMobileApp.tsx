@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   Fuel,
@@ -26,11 +27,15 @@ import {
   MapPin,
   PackageCheck,
   Send,
+  Share,
   ShieldAlert,
+  Smartphone,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   buildDriverAppUrl,
   copyTextSafe,
@@ -44,6 +49,7 @@ import {
   readDriverAttachment,
   saveLocalDriverSubmissions,
   saveSavedDriverProfile,
+  setDriverDeviceMode,
 } from '../lib/driverPortal';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { fmtFullDateTime, monthKeyFromTs, newId } from '../lib/fleet';
@@ -74,8 +80,12 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   onExitDriverMode,
 }) => {
   const { session, authReady, branding, signInWithGoogle, loginWithEmail, signOut } = useAuth();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const savedProfile = useRef(loadSavedDriverProfile());
   const isInAppBrowser = useRef(detectInAppBrowser());
+
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
 
   const [tab, setTab] = useState<'upload' | 'history'>('upload');
   const [portalCode, setPortalCode] = useState<string>(
@@ -92,6 +102,36 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+
+  // Mark this device as a driver mobile app & swap manifest so installing adds "Zain Driver"
+  useEffect(() => {
+    setDriverDeviceMode(true);
+    const prevTitle = document.title;
+    document.title = `${branding.appName || 'Zain Al Nojoom'} Driver — Upload App`;
+    const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+    const prevHref = manifestLink?.getAttribute('href') || '/manifest.webmanifest';
+    if (manifestLink) {
+      manifestLink.setAttribute('href', '/driver-manifest.webmanifest');
+    }
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    const prevAppleTitle = appleTitle?.getAttribute('content') || '';
+    if (appleTitle) {
+      appleTitle.setAttribute('content', 'Zain Driver');
+    }
+    return () => {
+      document.title = prevTitle;
+      if (manifestLink) manifestLink.setAttribute('href', prevHref);
+      if (appleTitle && prevAppleTitle) appleTitle.setAttribute('content', prevAppleTitle);
+    };
+  }, [branding.appName]);
+
+  const handleInstallClick = async () => {
+    if (isInstallable) {
+      await install();
+      return;
+    }
+    setShowInstallGuide(true);
+  };
 
   // Form state
   const [category, setCategory] = useState<DriverUploadCategory>('Loaded Container');
@@ -466,10 +506,23 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={() => void handleInstallClick()}
+                className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-xs font-semibold text-[#143042] hover:bg-white/90 cursor-pointer"
+              >
+                <Download size={13} />
+                Install
+              </button>
+            )}
             {onExitDriverMode && (
               <button
                 type="button"
-                onClick={onExitDriverMode}
+                onClick={() => {
+                  setDriverDeviceMode(false);
+                  onExitDriverMode();
+                }}
                 className="inline-flex items-center gap-1 rounded-md border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20 cursor-pointer"
               >
                 <ArrowLeft size={13} />
@@ -491,6 +544,37 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
       </header>
 
       <main className="mx-auto w-full max-w-lg flex-1 px-4 py-4 pb-10 space-y-4">
+        {/* Install Driver App on Phone Banner */}
+        {!isInstalled && !installBannerDismissed && (
+          <div className="flex items-center gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3 text-xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">
+              <Smartphone size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-[var(--ink)] leading-tight">
+                Install Driver App on your phone
+              </p>
+              <p className="text-[11px] text-[var(--ink-2)] leading-snug mt-0.5">
+                Save to your home screen for 1-tap camera &amp; GPS uploads.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleInstallClick()}
+              className="shrink-0 rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+            >
+              Install
+            </button>
+            <button
+              type="button"
+              onClick={() => setInstallBannerDismissed(true)}
+              aria-label="Dismiss install banner"
+              className="shrink-0 p-1 text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
         {!session ? (
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-sm mt-6 space-y-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -1006,6 +1090,81 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           </>
         )}
       </main>
+
+      {/* Mobile Install Guide Modal (iPhone / Android fallback) */}
+      {showInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setShowInstallGuide(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone size={18} className="text-[var(--accent)]" />
+                <h2 className="font-display text-lg font-bold uppercase tracking-wide">
+                  {isIOS ? 'Install on iPhone / iPad' : 'Install Driver App'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                aria-label="Close install instructions"
+                className="rounded p-1 text-[var(--ink-2)] hover:bg-[var(--surface-2)] cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {isIOS ? (
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-[var(--ink-2)]">
+                <li>
+                  Open this link in <strong>Safari</strong> (not WhatsApp&apos;s browser).
+                </li>
+                <li>
+                  Tap the <strong className="inline-flex items-center gap-1"><Share size={13} /> Share</strong> button at the bottom of Safari.
+                </li>
+                <li>
+                  Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.
+                </li>
+              </ol>
+            ) : (
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-[var(--ink-2)]">
+                <li>
+                  Open this link in <strong>Chrome</strong> (or Edge) on your phone.
+                </li>
+                <li>
+                  Tap the <strong>3-dot menu (⋮)</strong> in the top right corner.
+                </li>
+                <li>
+                  Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                </li>
+              </ol>
+            )}
+            <p className="rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5 text-[11px] text-[var(--ink-2)]">
+              Once installed, the <strong>Zain Driver</strong> icon opens straight into this upload screen with your company code saved.
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void handleCopyMobileLink()}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
+              >
+                {linkCopied ? <Check size={13} /> : <Copy size={13} />}
+                {linkCopied ? 'Link copied' : 'Copy link'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="flex-1 rounded-lg bg-[var(--accent)] py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

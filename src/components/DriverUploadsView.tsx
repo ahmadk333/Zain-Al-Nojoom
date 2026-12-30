@@ -299,7 +299,7 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
               )}
             </div>
             <p className="text-sm text-[var(--ink-2)]">
-              Share the mobile upload link and company code with your drivers. Any loaded container photo, diesel receipt, dashboard KM photo, GPS pin, or delivery document they send appears here automatically—drivers cannot see your invoices, profits, or office records.
+              Share the mobile link and company code with your drivers—they can open it directly or tap <strong>Install App</strong> to save it on their phone home screen. Loaded container photos, diesel receipts, dashboard KM, GPS pins, and documents appear here automatically.
             </p>
           </div>
 
@@ -429,6 +429,10 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
                 </button>
               </div>
             </div>
+
+            <p className="text-[11px] text-[var(--ink-2)]">
+              Drivers open this link in Chrome or Safari and tap <strong>Install</strong> to save the <strong>Zain Driver</strong> app on their phone home screen. Make sure the web address is published online (or set your own live domain with <strong>Web URL</strong>).
+            </p>
 
             {editingUrl && (
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] p-2.5">

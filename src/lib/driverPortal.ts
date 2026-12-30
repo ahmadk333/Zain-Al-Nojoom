@@ -152,14 +152,31 @@ export function detectInAppBrowser(): boolean {
   return /WhatsApp|FBAN|FBAV|Instagram|Line\/|wv\)|Twitter|Snapchat|Telegram/i.test(ua);
 }
 
+const DRIVER_DEVICE_MODE_KEY = 'zain_driver_device_mode_v1';
+
+export function setDriverDeviceMode(enabled: boolean): void {
+  try {
+    if (enabled) localStorage.setItem(DRIVER_DEVICE_MODE_KEY, '1');
+    else localStorage.removeItem(DRIVER_DEVICE_MODE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isDriverDeviceMode(): boolean {
+  try {
+    return localStorage.getItem(DRIVER_DEVICE_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function parseDriverModeFromLocation(): { active: boolean; code: string } {
   try {
     const searchParams = new URLSearchParams(window.location.search);
     if (searchParams.get('mode') === 'driver') {
-      return {
-        active: true,
-        code: normalizePortalCode(searchParams.get('code') || ''),
-      };
+      const code = normalizePortalCode(searchParams.get('code') || '');
+      return { active: true, code };
     }
     const rawHash = (window.location.hash || '').replace(/^#/, '');
     if (rawHash.startsWith('driver')) {
@@ -176,6 +193,14 @@ export function parseDriverModeFromLocation(): { active: boolean; code: string }
         active: true,
         code: normalizePortalCode(hashParams.get('code') || ''),
       };
+    }
+    // If launched as an installed standalone mobile app on a driver's phone, open straight into Driver App
+    const isStandalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    if (isStandalone && isDriverDeviceMode()) {
+      const saved = loadSavedDriverProfile();
+      return { active: true, code: saved.portalCode || '' };
     }
   } catch {
     // ignore malformed URL
