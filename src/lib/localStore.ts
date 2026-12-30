@@ -19,6 +19,9 @@ export const DEFAULT_BRANDING: AppBranding = {
   currency: 'SAR',
   defaultFuelRate: 0.69,
   defaultDieselPrice: 1.66,
+  accentColor: '#1f5f94',
+  fontFamily: 'default',
+  fontSize: 'normal',
 };
 
 export function loadBranding(): AppBranding {
@@ -31,6 +34,18 @@ export function loadBranding(): AppBranding {
     const rawName = typeof parsed.appName === 'string' ? parsed.appName.trim() : '';
     const appName = !rawName || rawName === 'Al Nojoom' ? DEFAULT_BRANDING.appName : rawName;
     const rawLogo = typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl.trim() : '';
+    const validFonts = ['default', 'inter', 'poppins', 'roboto', 'jakarta', 'cairo'] as const;
+    const validScales = ['compact', 'normal', 'large'] as const;
+    const accentColor =
+      typeof parsed.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accentColor.trim())
+        ? parsed.accentColor.trim().toLowerCase()
+        : DEFAULT_BRANDING.accentColor;
+    const fontFamily = validFonts.includes(parsed.fontFamily as typeof validFonts[number])
+      ? parsed.fontFamily
+      : DEFAULT_BRANDING.fontFamily;
+    const fontSize = validScales.includes(parsed.fontSize as typeof validScales[number])
+      ? parsed.fontSize
+      : DEFAULT_BRANDING.fontSize;
     return {
       appName,
       tagline: typeof parsed.tagline === 'string' ? parsed.tagline : DEFAULT_BRANDING.tagline,
@@ -42,6 +57,9 @@ export function loadBranding(): AppBranding {
       currency: typeof parsed.currency === 'string' && parsed.currency.trim() ? parsed.currency.trim().toUpperCase().slice(0, 8) : DEFAULT_BRANDING.currency,
       defaultFuelRate: Number.isFinite(fuelRate) && fuelRate > 0 ? fuelRate : DEFAULT_BRANDING.defaultFuelRate,
       defaultDieselPrice: Number.isFinite(dieselPrice) && dieselPrice >= 0 ? dieselPrice : DEFAULT_BRANDING.defaultDieselPrice,
+      accentColor,
+      fontFamily,
+      fontSize,
     };
   } catch {
     return { ...DEFAULT_BRANDING };

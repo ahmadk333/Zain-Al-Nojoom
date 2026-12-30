@@ -160,6 +160,11 @@ export const PrintModal: React.FC<PrintModalProps> = ({ target, onClose }) => {
             )}
             <div className="font-mono-tab text-neutral-700">Trip: {trip.tripNo}</div>
             <div className="font-mono-tab text-neutral-700">Date: {issueDate}</div>
+            {(trip.driverPaymentMethod || trip.driverPaymentStatus) && (
+              <div className="font-semibold text-neutral-900 mt-0.5">
+                Pay: {[trip.driverPaymentMethod, trip.driverPaymentStatus].filter(Boolean).join(' · ')}
+              </div>
+            )}
           </div>
         </div>
 
@@ -420,6 +425,11 @@ export const PrintModal: React.FC<PrintModalProps> = ({ target, onClose }) => {
                 </td>
                 <td className="border border-neutral-400 px-3 py-3 text-neutral-700 align-top">
                   {description}
+                  {(trip.customerPaymentMethod || trip.customerPaymentStatus) && (
+                    <div className="mt-1 text-[11px] font-semibold text-neutral-900">
+                      Payment: {[trip.customerPaymentMethod, trip.customerPaymentStatus, trip.customerPaymentRef].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
                 </td>
                 <td className="border border-neutral-400 px-3 py-3 text-right font-mono-tab font-semibold text-neutral-900 align-top">
                   {fmtMoney(saleAmount, currency)}

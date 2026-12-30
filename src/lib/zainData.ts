@@ -16,7 +16,7 @@ import { normCont, round2 } from './fleet';
  * 29 trips including 12 combined/secondary-container trips, 34 petty cash
  * expenses totaling 8,941.00 SAR, and 13 company document records).
  */
-export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_real_v4_';
+export const ZAIN_NOV_2026_IMPORT_FLAG = 'zain_nov2026_real_v5_';
 const ZAIN_NOV_2026_FIXED_TS = Date.UTC(2026, 10, 1, 9, 0, 0);
 
 function dmyToTs(dmy: string): number {
@@ -237,7 +237,19 @@ export function buildZainNov2026Data(ownerId: string): FleetData {
     ].filter(Boolean);
 
     const invMatch = /\b(1\d\d|2\d\d)\b/.exec(invNote);
-    const jobNo = invMatch ? `INV-${invMatch[1]}` : invNote.startsWith('CASH-DONE') ? 'CASH-DONE' : '';
+    const isCashDone = /CASH-DONE/i.test(invNote);
+    const jobNo = invMatch ? `INV-${invMatch[1]}` : isCashDone ? 'CASH-DONE' : '';
+    const customerPaymentMethod: Trip['customerPaymentMethod'] = isCashDone
+      ? 'Cash'
+      : 'Online / Bank';
+    const customerPaymentStatus: Trip['customerPaymentStatus'] = isCashDone
+      ? 'Paid'
+      : invMatch
+        ? 'Invoiced'
+        : 'Pending';
+    const customerPaymentRef = invNote.slice(0, 120);
+    const driverPaymentMethod: Trip['driverPaymentMethod'] = comm > 0 ? 'Cash' : '';
+    const driverPaymentStatus: Trip['driverPaymentStatus'] = comm > 0 ? 'Paid' : '';
 
     return {
       id: `zn_trip_${String(sno).padStart(2, '0')}`,
@@ -287,6 +299,12 @@ export function buildZainNov2026Data(ownerId: string): FleetData {
       secondaryTo: secTo,
       secondarySaleAmount: 0,
       secondaryNotes: secContNo ? `Combined / return leg container from ${secFrom} to ${secTo}` : '',
+      customerPaymentMethod,
+      customerPaymentStatus,
+      customerPaymentRef,
+      driverPaymentMethod,
+      driverPaymentStatus,
+      driverPaymentRef: '',
       notes: noteParts.join(' · '),
       ...base,
     };

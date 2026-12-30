@@ -28,7 +28,15 @@ import {
   truckInfo,
 } from '../lib/fleet';
 import { clearDraft, loadDraft, saveDraft } from '../lib/localStore';
-import { PrintTarget, Trip, TripStatus, TripType } from '../types';
+import {
+  CustomerPaymentStatus,
+  DriverPaymentStatus,
+  PaymentMethod,
+  PrintTarget,
+  Trip,
+  TripStatus,
+  TripType,
+} from '../types';
 
 interface TripModalProps {
   trip?: Trip | null;
@@ -78,6 +86,12 @@ interface TripFormValues {
   secondaryTo: string;
   secondarySaleAmount: string;
   secondaryNotes: string;
+  customerPaymentMethod: PaymentMethod;
+  customerPaymentStatus: CustomerPaymentStatus;
+  customerPaymentRef: string;
+  driverPaymentMethod: PaymentMethod;
+  driverPaymentStatus: DriverPaymentStatus;
+  driverPaymentRef: string;
   notes: string;
 }
 
@@ -138,6 +152,12 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
       secondaryTo: trip?.secondaryTo || '',
       secondarySaleAmount: trip?.secondarySaleAmount ? String(trip.secondarySaleAmount) : '',
       secondaryNotes: trip?.secondaryNotes || '',
+      customerPaymentMethod: trip?.customerPaymentMethod || '',
+      customerPaymentStatus: trip?.customerPaymentStatus || '',
+      customerPaymentRef: trip?.customerPaymentRef || '',
+      driverPaymentMethod: trip?.driverPaymentMethod || '',
+      driverPaymentStatus: trip?.driverPaymentStatus || '',
+      driverPaymentRef: trip?.driverPaymentRef || '',
       notes: trip?.notes || '',
     };
 
@@ -397,6 +417,12 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
           secondaryTo: values.secondaryTo.trim(),
           secondarySaleAmount: Math.max(0, Number(values.secondarySaleAmount) || 0),
           secondaryNotes: values.secondaryNotes.trim(),
+          customerPaymentMethod: values.customerPaymentMethod,
+          customerPaymentStatus: values.customerPaymentStatus,
+          customerPaymentRef: values.customerPaymentRef.trim().slice(0, 120),
+          driverPaymentMethod: values.driverPaymentMethod,
+          driverPaymentStatus: values.driverPaymentStatus,
+          driverPaymentRef: values.driverPaymentRef.trim().slice(0, 120),
           notes: values.notes.trim(),
           sample: trip.sample,
           createdAt: trip.createdAt,
@@ -580,6 +606,12 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
         secondaryTo: values.secondaryTo.trim(),
         secondarySaleAmount: Math.max(0, Number(values.secondarySaleAmount) || 0),
         secondaryNotes: values.secondaryNotes.trim(),
+        customerPaymentMethod: values.customerPaymentMethod,
+        customerPaymentStatus: values.customerPaymentStatus,
+        customerPaymentRef: values.customerPaymentRef.trim().slice(0, 120),
+        driverPaymentMethod: values.driverPaymentMethod,
+        driverPaymentStatus: values.driverPaymentStatus,
+        driverPaymentRef: values.driverPaymentRef.trim().slice(0, 120),
         notes: values.notes.trim(),
         sample: trip?.sample,
         createdAt: trip ? trip.createdAt : now,
@@ -1379,6 +1411,116 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
               Hidden from driver paybill · Auto-updates Sales & Cost
             </span>
           </label>
+
+          {/* Payment Method: Customer & Driver (Cash or Online / Bank) */}
+          <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/35 p-3.5">
+            <div className="space-y-2">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--ok)]">
+                Payment from Customer
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['Cash', 'Online / Bank'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() =>
+                      setValues((p) => ({
+                        ...p,
+                        customerPaymentMethod: p.customerPaymentMethod === m ? '' : m,
+                      }))
+                    }
+                    className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      values.customerPaymentMethod === m
+                        ? 'border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ok)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  aria-label="Customer payment status"
+                  value={values.customerPaymentStatus}
+                  onChange={(e) =>
+                    setValues((p) => ({
+                      ...p,
+                      customerPaymentStatus: e.target.value as CustomerPaymentStatus,
+                    }))
+                  }
+                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-xs focus:border-[var(--accent)] focus:outline-none"
+                >
+                  <option value="">Status…</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Invoiced">Invoiced</option>
+                  <option value="Pending">Pending</option>
+                </select>
+                <input
+                  maxLength={120}
+                  value={values.customerPaymentRef}
+                  onChange={(e) =>
+                    setValues((p) => ({ ...p, customerPaymentRef: e.target.value }))
+                  }
+                  placeholder="Ref / INV / Bank"
+                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 font-mono-tab text-xs focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 sm:border-l sm:border-[var(--line)] sm:pl-3">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                Payment given to Driver
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['Cash', 'Online / Bank'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() =>
+                      setValues((p) => ({
+                        ...p,
+                        driverPaymentMethod: p.driverPaymentMethod === m ? '' : m,
+                      }))
+                    }
+                    className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      values.driverPaymentMethod === m
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  aria-label="Driver payment status"
+                  value={values.driverPaymentStatus}
+                  onChange={(e) =>
+                    setValues((p) => ({
+                      ...p,
+                      driverPaymentStatus: e.target.value as DriverPaymentStatus,
+                    }))
+                  }
+                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-xs focus:border-[var(--accent)] focus:outline-none"
+                >
+                  <option value="">Status…</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Pending">Pending</option>
+                </select>
+                <input
+                  maxLength={120}
+                  value={values.driverPaymentRef}
+                  onChange={(e) =>
+                    setValues((p) => ({ ...p, driverPaymentRef: e.target.value }))
+                  }
+                  placeholder="Transfer / Cash ref"
+                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 font-mono-tab text-xs focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
 
           <div className="sm:col-span-2 rounded-md border border-[var(--line)] bg-[var(--surface-2)]/60 p-3.5 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
             <div>

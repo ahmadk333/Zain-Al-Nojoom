@@ -130,61 +130,59 @@ service cloud.firestore {
         && data.updatedAt is number && data.updatedAt >= 0;
     }
 
-    // Validation blueprint: Trip
-    function isValidTrip(data, userId) {
+    // Validation blueprint: Trip (split helpers to stay well within rules evaluation limits)
+    function isValidTripCore(data, userId) {
       return data.keys().hasAll(['ownerId', 'ts', 'tripNo', 'status', 'truckId', 'truckPlate', 'toName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'notes', 'sample', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId == userId
+        && data.ownerId == userId
         && data.ts is number && data.ts >= 0
         && data.tripNo is string && data.tripNo.size() >= 1 && data.tripNo.size() <= 60
         && data.status in ['Planned', 'Loaded', 'On the way', 'Delivered', 'Cancelled']
-        && (!('tripType' in data) || data.tripType in ['One-way', 'Round trip'])
+        && data.get('tripType', 'One-way') in ['One-way', 'Round trip']
         && data.truckId is string && data.truckId.size() <= 128
         && data.truckPlate is string && data.truckPlate.size() <= 40
-        && optStr(data, 'driverId', 128)
-        && optStr(data, 'driverName', 120)
-        && optStr(data, 'containerId', 128)
-        && optStr(data, 'containerNo', 60)
-        && optStr(data, 'customer', 120)
-        && optStr(data, 'cargo', 200)
-        && optStr(data, 'reference', 160)
-        && optStr(data, 'fromId', 128)
-        && optStr(data, 'fromName', 120)
-        && optStr(data, 'via', 120)
-        && optStr(data, 'toId', 128)
         && data.toName is string && data.toName.size() <= 120
-        && optNum(data, 'loadedAt')
-        && optNum(data, 'departedAt')
-        && optNum(data, 'deliveredAt')
-        && optNum(data, 'distanceKm')
-        && optNum(data, 'fuelRatePerKm')
-        && optNum(data, 'dieselLiters')
-        && optNum(data, 'dieselPricePerLiter')
-        && optNum(data, 'dieselCost')
-        && optNum(data, 'driverAllowance')
-        && optNum(data, 'maintenanceCost')
-        && optNum(data, 'repairCost')
-        && optNum(data, 'otherExpense')
-        && optStr(data, 'otherExpenseNote', 200)
-        && optNum(data, 'tripBudget')
-        && optNum(data, 'totalCost')
-        && optNum(data, 'saleAmount')
-        && optStr(data, 'paybillNo', 60)
-        && optStr(data, 'jobNo', 60)
-        && optStr(data, 'kmOilChange', 120)
-        && optBool(data, 'secondaryEnabled')
-        && optStr(data, 'secondaryContainerNo', 60)
-        && optStr(data, 'secondaryCustomer', 120)
-        && optStr(data, 'secondaryCargo', 200)
-        && optStr(data, 'secondaryReference', 160)
-        && optStr(data, 'secondaryFrom', 120)
-        && optStr(data, 'secondaryTo', 120)
-        && optNum(data, 'secondarySaleAmount')
-        && optStr(data, 'secondaryNotes', 1000)
-        && optStr(data, 'notes', 1500)
-        && optBool(data, 'sample')
         && data.createdAt is number && data.createdAt >= 0
         && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function isValidTripPayments(data) {
+      return data.get('customerPaymentMethod', '') in ['Cash', 'Online / Bank', '']
+        && data.get('customerPaymentStatus', '') in ['Paid', 'Pending', 'Invoiced', '']
+        && data.get('customerPaymentRef', '') is string && data.get('customerPaymentRef', '').size() <= 120
+        && data.get('driverPaymentMethod', '') in ['Cash', 'Online / Bank', '']
+        && data.get('driverPaymentStatus', '') in ['Paid', 'Pending', '']
+        && data.get('driverPaymentRef', '') is string && data.get('driverPaymentRef', '').size() <= 120;
+    }
+
+    function isValidTripNumbers(data) {
+      return data.get('loadedAt', 0) is number && data.get('loadedAt', 0) >= 0
+        && data.get('departedAt', 0) is number && data.get('departedAt', 0) >= 0
+        && data.get('deliveredAt', 0) is number && data.get('deliveredAt', 0) >= 0
+        && data.get('distanceKm', 0) is number && data.get('distanceKm', 0) >= 0
+        && data.get('fuelRatePerKm', 0) is number && data.get('fuelRatePerKm', 0) >= 0
+        && data.get('dieselLiters', 0) is number && data.get('dieselLiters', 0) >= 0
+        && data.get('dieselPricePerLiter', 0) is number && data.get('dieselPricePerLiter', 0) >= 0
+        && data.get('dieselCost', 0) is number && data.get('dieselCost', 0) >= 0
+        && data.get('driverAllowance', 0) is number && data.get('driverAllowance', 0) >= 0
+        && data.get('maintenanceCost', 0) is number && data.get('maintenanceCost', 0) >= 0
+        && data.get('repairCost', 0) is number && data.get('repairCost', 0) >= 0
+        && data.get('otherExpense', 0) is number && data.get('otherExpense', 0) >= 0
+        && data.get('tripBudget', 0) is number && data.get('tripBudget', 0) >= 0
+        && data.get('totalCost', 0) is number && data.get('totalCost', 0) >= 0
+        && data.get('saleAmount', 0) is number && data.get('saleAmount', 0) >= 0
+        && data.get('secondarySaleAmount', 0) is number && data.get('secondarySaleAmount', 0) >= 0;
+    }
+
+    function isValidTrip(data, userId) {
+      return data.size() <= 58
+        && isValidTripCore(data, userId)
+        && isValidTripPayments(data)
+        && isValidTripNumbers(data)
+        && data.keys().hasOnly(['ownerId', 'ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'customerPaymentMethod', 'customerPaymentStatus', 'customerPaymentRef', 'driverPaymentMethod', 'driverPaymentStatus', 'driverPaymentRef', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.get('notes', '') is string && data.get('notes', '').size() <= 1500
+        && data.get('secondaryNotes', '') is string && data.get('secondaryNotes', '').size() <= 1000
+        && data.get('secondaryEnabled', false) is bool
+        && data.get('sample', false) is bool;
     }
 
     // Validation blueprint: LedgerEntry
@@ -306,7 +304,7 @@ service cloud.firestore {
           && isValidTrip(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'notes', 'sample', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ts', 'tripNo', 'status', 'tripType', 'truckId', 'truckPlate', 'driverId', 'driverName', 'containerId', 'containerNo', 'customer', 'cargo', 'reference', 'fromId', 'fromName', 'via', 'toId', 'toName', 'loadedAt', 'departedAt', 'deliveredAt', 'distanceKm', 'fuelRatePerKm', 'dieselLiters', 'dieselPricePerLiter', 'dieselCost', 'driverAllowance', 'maintenanceCost', 'repairCost', 'otherExpense', 'otherExpenseNote', 'tripBudget', 'totalCost', 'saleAmount', 'paybillNo', 'jobNo', 'kmOilChange', 'secondaryEnabled', 'secondaryContainerNo', 'secondaryCustomer', 'secondaryCargo', 'secondaryReference', 'secondaryFrom', 'secondaryTo', 'secondarySaleAmount', 'secondaryNotes', 'customerPaymentMethod', 'customerPaymentStatus', 'customerPaymentRef', 'driverPaymentMethod', 'driverPaymentStatus', 'driverPaymentRef', 'notes', 'sample', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(tripId);
       }
 

@@ -52,6 +52,7 @@ export const SalesCostView: React.FC<SalesCostViewProps> = ({ onEditTrip, onPrin
   const [tab, setTab] = useState<'monthly' | 'transactions' | 'categories'>('monthly');
   const [txType, setTxType] = useState<'all' | 'income' | 'expense'>('all');
   const [txSource, setTxSource] = useState<'all' | 'trip' | 'ledger'>('all');
+  const [txMethod, setTxMethod] = useState<'all' | 'cash' | 'bank'>('all');
   const [search, setSearch] = useState('');
 
   const [modalState, setModalState] = useState<{
@@ -79,11 +80,38 @@ export const SalesCostView: React.FC<SalesCostViewProps> = ({ onEditTrip, onPrin
     return max || 1;
   }, [chartMonths]);
 
+  const paymentBreakdown = useMemo(() => {
+    let customerCash = 0;
+    let customerBank = 0;
+    let paidOutCash = 0;
+    let paidOutBank = 0;
+    for (const tx of financials.transactions) {
+      const m = (tx.paymentMethod || '').toLowerCase();
+      const isCash = m.includes('cash');
+      const isBank = m.includes('online') || m.includes('bank') || m.includes('card');
+      if (tx.type === 'income') {
+        if (isCash) customerCash = round2(customerCash + tx.amount);
+        else if (isBank) customerBank = round2(customerBank + tx.amount);
+      } else {
+        if (isCash) paidOutCash = round2(paidOutCash + tx.amount);
+        else if (isBank) paidOutBank = round2(paidOutBank + tx.amount);
+      }
+    }
+    return { customerCash, customerBank, paidOutCash, paidOutBank };
+  }, [financials.transactions]);
+
   const filteredTx = useMemo(() => {
     const q = search.trim();
     return financials.transactions.filter((tx) => {
       if (txType !== 'all' && tx.type !== txType) return false;
       if (txSource !== 'all' && tx.source !== txSource) return false;
+      if (txMethod !== 'all') {
+        const m = (tx.paymentMethod || '').toLowerCase();
+        if (txMethod === 'cash' && !m.includes('cash')) return false;
+        if (txMethod === 'bank' && !m.includes('online') && !m.includes('bank') && !m.includes('card')) {
+          return false;
+        }
+      }
       if (
         q &&
         !matchesSearch(q, [
@@ -104,7 +132,7 @@ export const SalesCostView: React.FC<SalesCostViewProps> = ({ onEditTrip, onPrin
       }
       return true;
     });
-  }, [financials.transactions, search, txSource, txType]);
+  }, [financials.transactions, search, txMethod, txSource, txType]);
 
   const incomeCats = useMemo(
     () => financials.categories.filter((c) => c.type === 'income'),
@@ -345,6 +373,40 @@ export const SalesCostView: React.FC<SalesCostViewProps> = ({ onEditTrip, onPrin
         </div>
       </div>
 
+      {/* Cash vs Online / Bank Summary Strip */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">
+          <span className="font-display text-sm font-semibold uppercase tracking-wide text-[var(--ok)]">
+            From Customers
+          </span>
+          <div className="flex flex-wrap items-center gap-4 font-mono-tab">
+            <span>
+              <span className="text-[var(--ink-2)]">Cash:</span>{' '}
+              <strong className="text-[var(--ink)]">{fmtMoney(paymentBreakdown.customerCash, currency)}</strong>
+            </span>
+            <span>
+              <span className="text-[var(--ink-2)]">Online / Bank:</span>{' '}
+              <strong className="text-[var(--ink)]">{fmtMoney(paymentBreakdown.customerBank, currency)}</strong>
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">
+          <span className="font-display text-sm font-semibold uppercase tracking-wide text-[var(--accent)]">
+            Paid to Drivers &amp; Costs
+          </span>
+          <div className="flex flex-wrap items-center gap-4 font-mono-tab">
+            <span>
+              <span className="text-[var(--ink-2)]">Cash:</span>{' '}
+              <strong className="text-[var(--ink)]">{fmtMoney(paymentBreakdown.paidOutCash, currency)}</strong>
+            </span>
+            <span>
+              <span className="text-[var(--ink-2)]">Online / Bank:</span>{' '}
+              <strong className="text-[var(--ink)]">{fmtMoney(paymentBreakdown.paidOutBank, currency)}</strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* Monthly Incoming vs Outgoing Visual Chart */}
       {chartMonths.length > 0 && (
         <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4">
@@ -483,6 +545,16 @@ export const SalesCostView: React.FC<SalesCostViewProps> = ({ onEditTrip, onPrin
                 <option value="all">All sources</option>
                 <option value="trip">Trips</option>
                 <option value="ledger">Cashbook entries</option>
+              </select>
+              <select
+                value={txMethod}
+                onChange={(e) => setTxMethod(e.target.value as 'all' | 'cash' | 'bank')}
+                aria-label="Filter payment method"
+                className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2 py-1 text-xs focus:border-[var(--accent)] focus:outline-none"
+              >
+                <option value="all">All methods</option>
+                <option value="cash">Cash only</option>
+                <option value="bank">Online / Bank</option>
               </select>
             </div>
           )}

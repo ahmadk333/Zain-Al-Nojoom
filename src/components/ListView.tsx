@@ -242,6 +242,11 @@ export const ListView: React.FC<ListViewProps> = ({
                 m.containerNo,
                 fmtCont(m.containerNo),
                 m.customer,
+                m.customerPaymentMethod,
+                m.customerPaymentStatus,
+                m.customerPaymentRef,
+                m.driverPaymentMethod,
+                m.driverPaymentStatus,
                 m.cargo,
                 m.reference,
                 placeName(derived, m.fromId, m.fromName),
@@ -775,7 +780,11 @@ export const ListView: React.FC<ListViewProps> = ({
                             {fmtMoney(computeTripTotalRevenue(m), currency)}
                           </span>
                           <span className="block text-[11px] text-[var(--ink-2)]">
-                            {m.secondaryEnabled && (m.secondarySaleAmount || 0) > 0 ? 'Combined' : 'Customer'}
+                            {m.customerPaymentMethod
+                              ? `${m.customerPaymentMethod}${m.customerPaymentStatus ? ` · ${m.customerPaymentStatus}` : ''}`
+                              : m.secondaryEnabled && (m.secondarySaleAmount || 0) > 0
+                                ? 'Combined'
+                                : 'Customer'}
                           </span>
                         </div>
                       ) : (

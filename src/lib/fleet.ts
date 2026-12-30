@@ -514,7 +514,7 @@ export const EXPENSE_CATEGORIES = [
   'Other Expense',
 ];
 
-export const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'Card', 'Cheque', 'Credit'];
+export const PAYMENT_METHODS = ['Cash', 'Online / Bank', 'Card', 'Cheque', 'Credit'];
 
 export function monthKeyFromDate(dateStr?: string): string {
   if (dateStr && /^\d{4}-\d{2}/.test(dateStr)) return dateStr.slice(0, 7);
@@ -676,8 +676,10 @@ export function computeMonthlyFinancials(
           category: 'Trip Sales',
           title: `${trip.tripNo} · ${trip.fromName || '?'} → ${trip.toName || '?'}${viaPart}${secPart}`,
           party: trip.customer || trip.driverName || '—',
-          reference: trip.jobNo || trip.reference || trip.tripNo,
-          paymentMethod: 'Trip Invoice',
+          reference: trip.customerPaymentRef || trip.jobNo || trip.reference || trip.tripNo,
+          paymentMethod: trip.customerPaymentMethod
+            ? `${trip.customerPaymentMethod}${trip.customerPaymentStatus ? ` (${trip.customerPaymentStatus})` : ''}`
+            : 'Trip Invoice',
           amount: sale,
           trip,
         });
@@ -698,8 +700,10 @@ export function computeMonthlyFinancials(
           category: 'Trip Expenses',
           title: `${trip.tripNo} · ${trip.truckPlate || 'Truck'} (Diesel, Driver, Maint.)`,
           party: trip.driverName || trip.truckPlate || '—',
-          reference: trip.paybillNo || trip.tripNo,
-          paymentMethod: 'Trip Paybill',
+          reference: trip.driverPaymentRef || trip.paybillNo || trip.tripNo,
+          paymentMethod: trip.driverPaymentMethod
+            ? `${trip.driverPaymentMethod}${trip.driverPaymentStatus ? ` (${trip.driverPaymentStatus})` : ''}`
+            : 'Trip Paybill',
           amount: costs.totalCost,
           trip,
         });

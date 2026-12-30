@@ -10,10 +10,12 @@ import {
   MonitorDown,
   Moon,
   Package,
+  Palette,
   RefreshCw,
   RotateCcw,
   Sun,
   Trash2,
+  Type,
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -22,8 +24,13 @@ import { UpdateCheckStatus } from '../hooks/useAppUpdate';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { fmtFullDateTime } from '../lib/fleet';
 import { exportJsonBackup } from '../lib/localStore';
-import { downloadElectronStarter, downloadStandaloneHtml } from '../lib/standaloneExport';
-import { FleetData, UserRole } from '../types';
+import {
+  downloadElectronStarter,
+  downloadStandaloneHtml,
+  normalizeGithubRepo,
+} from '../lib/standaloneExport';
+import { ACCENT_PRESETS, FONT_PRESETS, FONT_SCALES } from '../lib/theme';
+import { FleetData, FontPresetId, FontScaleId, UserRole } from '../types';
 import { Logo } from './Logo';
 
 const ROLES: UserRole[] = ['Owner', 'Fleet Manager', 'Dispatcher', 'Driver Coordinator'];
@@ -87,6 +94,44 @@ export const AccountView: React.FC<AccountViewProps> = ({
       return '';
     }
   });
+  const [githubRepo, setGithubRepo] = useState(() => {
+    try {
+      return localStorage.getItem('zain_desktop_github_repo_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [includeDataInKit, setIncludeDataInKit] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (githubRepo.trim()) {
+        localStorage.setItem('zain_desktop_github_repo_v1', githubRepo.trim());
+      } else {
+        localStorage.removeItem('zain_desktop_github_repo_v1');
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [githubRepo]);
+
+  useEffect(() => {
+    const desktop = typeof window !== 'undefined' ? window.zainDesktop : undefined;
+    if (!desktop || githubRepo.trim()) return;
+    let active = true;
+    void desktop
+      .getInfo()
+      .then((info) => {
+        if (active && info.githubRepo) {
+          setGithubRepo((prev) => prev.trim() || info.githubRepo || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-saved profile state
   const [form, setForm] = useState({
@@ -273,8 +318,24 @@ export const AccountView: React.FC<AccountViewProps> = ({
   };
 
   const handleDownloadElectron = () => {
-    downloadElectronStarter(branding, data, profile, theme, liveUpdateUrl.trim());
-    showToast('PC desktop kit downloaded (.zip). Extract and run BUILD-WINDOWS.bat.');
+    const rawRepo = githubRepo.trim();
+    const cleanRepo = rawRepo ? normalizeGithubRepo(rawRepo) : '';
+    if (rawRepo && !cleanRepo) {
+      showToast('Enter GitHub repo as owner/repo (for example: yourname/zain-al-nojoom).', 'bad');
+      return;
+    }
+    downloadElectronStarter(branding, data, profile, theme, {
+      githubRepo: cleanRepo,
+      remoteUrl: liveUpdateUrl.trim(),
+      includeData: includeDataInKit,
+    });
+    if (cleanRepo) {
+      showToast(
+        `Client Desktop Kit (.zip) downloaded — linked to ${cleanRepo} for automatic updates.`
+      );
+    } else {
+      showToast('PC desktop kit downloaded (.zip). Extract and run BUILD-WINDOWS.bat.');
+    }
   };
 
   const handleCheckUpdates = async () => {
@@ -422,6 +483,138 @@ export const AccountView: React.FC<AccountViewProps> = ({
               className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
             />
           </label>
+        </div>
+      </section>
+
+      {/* 1b. Theme Color & Font */}
+      <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+          <h3 className="inline-flex items-center gap-2 font-display text-xl font-semibold uppercase tracking-wide">
+            <Palette size={18} className="text-[var(--accent)]" />
+            Color &amp; Font
+          </h3>
+          <button
+            type="button"
+            onClick={() => {
+              handleBrandingChange({
+                accentColor: '#1f5f94',
+                fontFamily: 'default',
+                fontSize: 'normal',
+              });
+              showToast('Color and font reset to defaults.');
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
+          >
+            <RotateCcw size={12} />
+            Reset style
+          </button>
+        </div>
+
+        {/* Accent Color Swatches + Custom Picker */}
+        <div>
+          <span className="block text-xs font-semibold mb-2">Brand &amp; Theme Color</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {ACCENT_PRESETS.map((preset) => {
+              const selected =
+                (branding.accentColor || '#1f5f94').toLowerCase() === preset.hex.toLowerCase();
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleBrandingChange({ accentColor: preset.hex })}
+                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[var(--ink)] bg-[var(--surface-2)] font-semibold'
+                      : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]/60'
+                  }`}
+                >
+                  <span
+                    className="h-4 w-4 rounded-full border border-black/15 shrink-0 flex items-center justify-center"
+                    style={{ backgroundColor: preset.hex }}
+                  >
+                    {selected && <Check size={10} className="text-white" />}
+                  </span>
+                  {preset.label}
+                </button>
+              );
+            })}
+            <label className="inline-flex items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium cursor-pointer hover:bg-[var(--surface-2)]/60">
+              <input
+                type="color"
+                value={branding.accentColor || '#1f5f94'}
+                onChange={(e) => handleBrandingChange({ accentColor: e.target.value })}
+                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                aria-label="Pick custom brand color"
+              />
+              <span className="font-mono-tab">{(branding.accentColor || '#1f5f94').toUpperCase()}</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Font Family */}
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2">
+            <Type size={13} className="text-[var(--accent)]" />
+            Font Family
+          </span>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {FONT_PRESETS.map((f) => {
+              const selected = (branding.fontFamily || 'default') === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleBrandingChange({ fontFamily: f.id as FontPresetId })}
+                  className={`rounded-md border p-3 text-left transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-2)]/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink)]">{f.label}</span>
+                    {selected && <Check size={13} className="text-[var(--accent)] shrink-0" />}
+                  </div>
+                  <span
+                    className="mt-1 block text-sm font-medium text-[var(--ink)] truncate"
+                    style={{ fontFamily: f.body }}
+                  >
+                    {f.sample}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-[var(--ink-2)]">{f.description}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Text Size Scale */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
+          <div>
+            <span className="block text-xs font-semibold">Text Size</span>
+            <span className="block text-[11px] text-[var(--ink-2)]">
+              Adjust readability across tables, menus, and forms.
+            </span>
+          </div>
+          <div className="inline-flex rounded-md border border-[var(--line)] bg-[var(--bg)] p-0.5">
+            {FONT_SCALES.map((s) => {
+              const selected = (branding.fontSize || 'normal') === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleBrandingChange({ fontSize: s.id as FontScaleId })}
+                  className={`rounded px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -852,18 +1045,49 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 Windows .exe / Mac .dmg Kit (.zip)
               </h4>
               <p className="mt-1 text-xs text-[var(--ink-2)] leading-relaxed">
-                Downloads <strong>one ready-to-build ZIP</strong> containing <code className="font-mono-tab">app.html</code>, <code className="font-mono-tab">BUILD-WINDOWS.bat</code>, <code className="font-mono-tab">RUN-DESKTOP.bat</code>, and Electron setup. When online, it loads your live app URL so updates arrive automatically — and falls back to offline <code className="font-mono-tab">app.html</code> with no internet.
+                Downloads <strong>one client-ready ZIP</strong> with <code className="font-mono-tab">BUILD-WINDOWS.bat</code>, <code className="font-mono-tab">RUN-DESKTOP.bat</code>, offline <code className="font-mono-tab">app.html</code>, and built-in <strong>GitHub auto-updater</strong>. Whenever you publish changes to GitHub, the client receives an <em>&ldquo;Update available&rdquo;</em> popup automatically — no reinstalling.
               </p>
+
               <label className="mt-3 block">
                 <span className="text-[11px] font-semibold text-[var(--ink-2)]">
-                  Live update URL (optional, leave blank for offline-only)
+                  GitHub Repository for automatic updates (public repo)
                 </span>
                 <input
-                  value={liveUpdateUrl}
-                  onChange={(e) => setLiveUpdateUrl(e.target.value)}
-                  placeholder="https://your-app-url..."
+                  value={githubRepo}
+                  onChange={(e) => setGithubRepo(e.target.value)}
+                  placeholder="owner/repo (e.g. ahmadk333/zain-al-nojoom)"
                   className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-tab text-xs focus:border-[var(--accent)] focus:outline-none"
                 />
+              </label>
+
+              {githubRepo.trim() && normalizeGithubRepo(githubRepo) ? (
+                <p className="mt-1 text-[11px] text-[var(--ok)]">
+                  Linked to <strong>{normalizeGithubRepo(githubRepo)}</strong> — updates download automatically from GitHub Releases.
+                </p>
+              ) : (
+                <label className="mt-2.5 block">
+                  <span className="text-[11px] font-semibold text-[var(--ink-2)]">
+                    Or Live Update URL (optional)
+                  </span>
+                  <input
+                    value={liveUpdateUrl}
+                    onChange={(e) => setLiveUpdateUrl(e.target.value)}
+                    placeholder="https://your-app-url..."
+                    className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-tab text-xs focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </label>
+              )}
+
+              <label className="mt-2.5 flex items-start gap-2 text-[11px] text-[var(--ink-2)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeDataInKit}
+                  onChange={(e) => setIncludeDataInKit(e.target.checked)}
+                  className="mt-0.5 rounded border-[var(--line)] accent-[var(--accent)]"
+                />
+                <span>
+                  Include my current records in offline <code className="font-mono-tab">app.html</code> (leave unchecked when giving to a different client company).
+                </span>
               </label>
             </div>
             <button
@@ -965,6 +1189,22 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
           ))}
         </div>
+
+        {data.trips.filter((x) => x.id.startsWith('zn_trip_')).length < 29 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-3.5 text-xs">
+            <span className="text-[var(--warn)]">
+              Some trips from <strong>Zain_Nov_2026.pdf</strong> are missing ({data.trips.filter((x) => x.id.startsWith('zn_trip_')).length}/29 loaded). Click to restore all real PDF data now.
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void importZainNov2026Records()}
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--accent)] px-3 py-1.5 font-semibold text-[var(--accent-ink)] cursor-pointer disabled:opacity-50"
+            >
+              Restore all 29 PDF trips
+            </button>
+          </div>
+        )}
 
         {session?.mode === 'cloud' && localMigrationCount > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] p-3.5 text-xs">

@@ -559,6 +559,84 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Nov 2026 Driver Incentive & Cash / Online Payment Summary (matches PDF Page 1) */}
+      {data.drivers.length > 0 && data.trips.length > 0 && (
+        <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
+          <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)]">
+            <h2 className="font-display text-xl font-semibold uppercase tracking-[0.06em]">
+              Driver Incentive &amp; Payment Summary
+            </h2>
+            <span className="text-xs text-[var(--ink-2)]">
+              {data.trips.filter((t) => t.customerPaymentMethod === 'Cash').length} Cash trips ·{' '}
+              {data.trips.filter((t) => t.customerPaymentMethod === 'Online / Bank').length} Online / Bank trips
+            </span>
+          </header>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--line)] bg-[var(--surface-2)]/60 text-left text-[11px] uppercase tracking-wider text-[var(--ink-2)]">
+                  <th className="px-3.5 py-2 font-semibold">Driver</th>
+                  <th className="px-3.5 py-2 font-semibold">Iqama / ID</th>
+                  <th className="px-3.5 py-2 font-semibold text-right">Trips</th>
+                  <th className="px-3.5 py-2 font-semibold text-right">KM</th>
+                  <th className="px-3.5 py-2 font-semibold text-right">Driver Pay (SAR)</th>
+                  <th className="px-3.5 py-2 font-semibold">Pay Mode</th>
+                  <th className="px-3.5 py-2 font-semibold text-right">Advance Paid</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {data.drivers
+                  .slice()
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((drv) => {
+                    const drvTrips = data.trips.filter(
+                      (t) => t.driverId === drv.id && t.status !== 'Cancelled'
+                    );
+                    const totalKm = drvTrips.reduce((s, t) => s + (Number(t.distanceKm) || 0), 0);
+                    const totalPay = drvTrips.reduce(
+                      (s, t) => s + (Number(t.driverAllowance) || 0),
+                      0
+                    );
+                    const cashCount = drvTrips.filter((t) => t.driverPaymentMethod === 'Cash').length;
+                    const bankCount = drvTrips.filter(
+                      (t) => t.driverPaymentMethod === 'Online / Bank'
+                    ).length;
+                    const advMatch = /advance paid:\s*([0-9.,]+)/i.exec(drv.notes || '');
+                    const advLabel = advMatch ? `${advMatch[1]} SAR` : '—';
+                    return (
+                      <tr key={drv.id} className="hover:bg-[var(--surface-2)]/40">
+                        <td className="px-3.5 py-2 font-medium text-[var(--ink)]">{drv.name}</td>
+                        <td className="px-3.5 py-2 font-mono-tab text-[var(--ink-2)]">
+                          {drv.iqama || '—'}
+                        </td>
+                        <td className="px-3.5 py-2 text-right font-mono-tab">{drvTrips.length}</td>
+                        <td className="px-3.5 py-2 text-right font-mono-tab">
+                          {totalKm > 0 ? totalKm.toLocaleString('en-US') : '—'}
+                        </td>
+                        <td className="px-3.5 py-2 text-right font-mono-tab font-semibold">
+                          {totalPay > 0 ? totalPay.toLocaleString('en-US') : '—'}
+                        </td>
+                        <td className="px-3.5 py-2 text-[var(--ink-2)]">
+                          {cashCount && bankCount
+                            ? `${cashCount} Cash · ${bankCount} Bank`
+                            : cashCount
+                              ? 'Cash'
+                              : bankCount
+                                ? 'Online / Bank'
+                                : '—'}
+                        </td>
+                        <td className="px-3.5 py-2 text-right font-mono-tab text-[var(--ink-2)]">
+                          {advLabel}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

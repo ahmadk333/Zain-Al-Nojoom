@@ -1,4 +1,5 @@
 import { AppBranding, FleetData, UserProfile } from '../types';
+import { EMPTY_FLEET } from './localStore';
 
 function slugifyName(name: string): string {
   return (
@@ -1188,17 +1189,48 @@ function dataUrlToBytes(dataUrl: string): Uint8Array | null {
   }
 }
 
+export interface ElectronStarterOptions {
+  githubRepo?: string;
+  remoteUrl?: string;
+  includeData?: boolean;
+}
+
+export function normalizeGithubRepo(input: string): string {
+  const cleaned = input
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const parts = cleaned.split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    const candidate = `${parts[0]}/${parts[1]}`;
+    if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(candidate)) {
+      return candidate;
+    }
+  }
+  return '';
+}
+
 export function downloadElectronStarter(
   branding: AppBranding,
   data?: FleetData,
   profile?: UserProfile | null,
   theme: 'light' | 'dark' = 'light',
-  remoteUrl?: string
+  optionsOrRemoteUrl?: string | ElectronStarterOptions
 ) {
+  const opts: ElectronStarterOptions =
+    typeof optionsOrRemoteUrl === 'string'
+      ? { remoteUrl: optionsOrRemoteUrl, includeData: Boolean(data) }
+      : { includeData: Boolean(data), ...(optionsOrRemoteUrl || {}) };
+
   const slug = slugifyName(branding.appName || 'Zain Al Nojoom');
   const appName = branding.appName || 'Zain Al Nojoom';
   const cleanRemoteUrl =
-    remoteUrl && /^https?:\/\//i.test(remoteUrl.trim()) ? remoteUrl.trim() : '';
+    opts.remoteUrl && /^https?:\/\//i.test(opts.remoteUrl.trim()) ? opts.remoteUrl.trim() : '';
+  const cleanGithubRepo = opts.githubRepo ? normalizeGithubRepo(opts.githubRepo) : '';
+  const includeData = opts.includeData !== false && Boolean(data);
+  const offlineData: FleetData = includeData && data ? data : EMPTY_FLEET;
+
   const iconBytes = dataUrlToBytes(branding.logoDataUrl || '');
   const hasBuilderIcon = (() => {
     if (!iconBytes || iconBytes.length < 24) return false;
@@ -1208,14 +1240,14 @@ export function downloadElectronStarter(
     return width >= 256 && height >= 256;
   })();
 
-  const buildFiles = ['electron-main.cjs', 'desktop-config.json', 'app.html'];
+  const buildFiles = ['electron-main.cjs', 'preload.cjs', 'desktop-config.json', 'app.html'];
   if (iconBytes) buildFiles.push('icon.png');
 
   const packageJson = {
     name: `${slug}-desktop`,
     productName: appName,
     version: '1.0.0',
-    description: `${appName} — Standalone Offline & Online Fleet Trip Register`,
+    description: `${appName} — Standalone Offline & Auto-Updating Desktop Software`,
     main: 'electron-main.cjs',
     scripts: {
       start: 'electron .',
@@ -1249,87 +1281,700 @@ export function downloadElectronStarter(
 
   const desktopConfig = {
     appName,
+    githubRepo: cleanGithubRepo,
+    updateChannel: 'web-update-latest',
     remoteUrl: cleanRemoteUrl,
   };
 
-  const mainCjs = `const { app, BrowserWindow, shell } = require('electron');
-const path = require('path');
-const fs = require('fs');
+  const preloadCjs = `const { contextBridge, ipcRenderer } = require('electron');
 
-function readConfig() {
-  try {
-    const cfgPath = path.join(__dirname, 'desktop-config.json');
-    if (fs.existsSync(cfgPath)) {
-      return JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    }
-  } catch {}
-  return { remoteUrl: '' };
+contextBridge.exposeInMainWorld('zainDesktop', {
+  isDesktop: true,
+  getInfo: () => ipcRenderer.invoke('zain:get-info'),
+  checkForUpdates: () => ipcRenderer.invoke('zain:check-updates'),
+  applyUpdate: () => ipcRenderer.invoke('zain:apply-update'),
+  onUpdateStatus: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('zain:update-status', listener);
+    return () => ipcRenderer.removeListener('zain:update-status', listener);
+  },
+});
+`;
+
+  const mainCjs = `const { app, BrowserWindow, shell, Menu, ipcMain, session, dialog } = require('electron');
+const { execFile } = require('child_process');
+const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const path = require('path');
+
+const APP_NAME = ${JSON.stringify(appName)};
+const FALLBACK_HTML_PATH = path.join(__dirname, 'app.html');
+const ICON_PATH = path.join(__dirname, 'icon.png');
+const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
+const PREFERRED_PORT = 47831;
+const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+const INITIAL_UPDATE_CHECK_DELAY_MS = 5000;
+const MAX_REDIRECTS = 6;
+const REQUEST_TIMEOUT_MS = 20000;
+const DOWNLOAD_TIMEOUT_MS = 120000;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+};
+
+let server = null;
+let mainWindow = null;
+let localUrlGlobal = '';
+let updateTimer = null;
+let isApplyingUpdate = false;
+let latestRemoteUpdate = null;
+let promptedBuildId = '';
+
+function getLiveDistDir() {
+  return path.join(app.getPath('userData'), 'live-dist');
 }
 
-function createWindow() {
-  const iconPath = path.join(__dirname, 'icon.png');
-  const localAppPath = path.join(__dirname, 'app.html');
+function hasLiveDistBundle() {
+  return fs.existsSync(path.join(getLiveDistDir(), 'index.html'));
+}
+
+function readJsonFile(filePath, fallback) {
+  try {
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    }
+  } catch {
+    // ignore malformed JSON
+  }
+  return fallback;
+}
+
+function readConfig() {
+  return readJsonFile(path.join(__dirname, 'desktop-config.json'), {});
+}
+
+function getCurrentVersionInfo() {
+  const live = hasLiveDistBundle();
+  const activeMeta = live
+    ? readJsonFile(path.join(getLiveDistDir(), 'version.json'), null)
+    : null;
+  const meta = activeMeta || {};
+  const cfg = readConfig();
+  return {
+    version: typeof meta.version === 'string' ? meta.version : app.getVersion(),
+    buildId: typeof meta.buildId === 'string' ? meta.buildId : '',
+    shortSha: typeof meta.shortSha === 'string' ? meta.shortSha : '',
+    builtAt: typeof meta.builtAt === 'string' ? meta.builtAt : '',
+    notes: typeof meta.notes === 'string' ? meta.notes : '',
+    githubRepo: typeof cfg.githubRepo === 'string' ? cfg.githubRepo.trim() : '',
+    updateChannel:
+      typeof cfg.updateChannel === 'string' && cfg.updateChannel.trim()
+        ? cfg.updateChannel.trim()
+        : 'web-update-latest',
+    hasLiveBundle: live,
+  };
+}
+
+function getFeedUrls() {
+  const cfg = readConfig();
+  if (typeof cfg.updateFeedUrl === 'string' && /^https:\\/\\//i.test(cfg.updateFeedUrl.trim())) {
+    const manifestUrl = cfg.updateFeedUrl.trim();
+    const zipUrl = manifestUrl.replace(/[^/]+$/, 'zain-web-update.zip');
+    return { manifestUrl, zipUrl };
+  }
+  const repo = typeof cfg.githubRepo === 'string' ? cfg.githubRepo.trim() : '';
+  if (!/^[a-zA-Z0-9._-]+\\/[a-zA-Z0-9._-]+$/.test(repo)) {
+    return null;
+  }
+  const tag =
+    typeof cfg.updateChannel === 'string' && /^[a-zA-Z0-9._-]+$/.test(cfg.updateChannel.trim())
+      ? cfg.updateChannel.trim()
+      : 'web-update-latest';
+  return {
+    manifestUrl: 'https://github.com/' + repo + '/releases/download/' + tag + '/latest-web-version.json',
+    zipUrl: 'https://github.com/' + repo + '/releases/download/' + tag + '/zain-web-update.zip',
+  };
+}
+
+function sendUpdateStatus(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('zain:update-status', payload);
+  }
+}
+
+function httpsGetJson(rawUrl, redirectsLeft = MAX_REDIRECTS) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      reject(new Error('Invalid update URL'));
+      return;
+    }
+    if (parsed.protocol !== 'https:') {
+      reject(new Error('Only HTTPS update URLs are allowed'));
+      return;
+    }
+    const req = https.get(
+      parsed,
+      {
+        headers: {
+          'User-Agent': 'ZainAlNojoomDesktop/' + app.getVersion(),
+          Accept: 'application/json',
+          'Cache-Control': 'no-cache',
+        },
+        timeout: REQUEST_TIMEOUT_MS,
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) {
+            reject(new Error('Too many redirects'));
+            return;
+          }
+          const nextUrl = new URL(res.headers.location, parsed).toString();
+          resolve(httpsGetJson(nextUrl, redirectsLeft - 1));
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          const err = new Error('HTTP ' + status);
+          err.statusCode = status;
+          reject(err);
+          return;
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 512 * 1024) {
+            req.destroy(new Error('Update manifest too large'));
+          }
+        });
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch {
+            reject(new Error('Invalid update manifest JSON'));
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Update check timed out'));
+    });
+    req.on('error', reject);
+  });
+}
+
+function downloadFile(rawUrl, destPath, onProgress, redirectsLeft = MAX_REDIRECTS) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      reject(new Error('Invalid download URL'));
+      return;
+    }
+    if (parsed.protocol !== 'https:') {
+      reject(new Error('Only HTTPS downloads are allowed'));
+      return;
+    }
+    const req = https.get(
+      parsed,
+      {
+        headers: {
+          'User-Agent': 'ZainAlNojoomDesktop/' + app.getVersion(),
+          'Cache-Control': 'no-cache',
+        },
+        timeout: DOWNLOAD_TIMEOUT_MS,
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) {
+            reject(new Error('Too many redirects while downloading update'));
+            return;
+          }
+          const nextUrl = new URL(res.headers.location, parsed).toString();
+          resolve(downloadFile(nextUrl, destPath, onProgress, redirectsLeft - 1));
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          reject(new Error('Download failed (HTTP ' + status + ')'));
+          return;
+        }
+        const total = Number(res.headers['content-length'] || 0);
+        let received = 0;
+        let lastPct = -1;
+        const file = fs.createWriteStream(destPath);
+        res.on('data', (chunk) => {
+          received += chunk.length;
+          if (total > 0 && typeof onProgress === 'function') {
+            const pct = Math.min(99, Math.round((received / total) * 100));
+            if (pct !== lastPct) {
+              lastPct = pct;
+              onProgress(pct);
+            }
+          }
+        });
+        res.pipe(file);
+        file.on('finish', () => {
+          file.close(() => resolve());
+        });
+        file.on('error', (err) => {
+          fs.unlink(destPath, () => {});
+          reject(err);
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Download timed out'));
+    });
+    req.on('error', (err) => {
+      fs.unlink(destPath, () => {});
+      reject(err);
+    });
+  });
+}
+
+function escapePowerShellSingleQuoted(value) {
+  return String(value).replace(/'/g, "''");
+}
+
+function extractZip(zipPath, destDir) {
+  return new Promise((resolve, reject) => {
+    if (process.platform === 'win32') {
+      const psCmd =
+        "Expand-Archive -LiteralPath '" +
+        escapePowerShellSingleQuoted(zipPath) +
+        "' -DestinationPath '" +
+        escapePowerShellSingleQuoted(destDir) +
+        "' -Force";
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+        { windowsHide: true, timeout: 120000 },
+        (err) => (err ? reject(err) : resolve())
+      );
+    } else {
+      execFile('unzip', ['-o', '-q', zipPath, '-d', destDir], { timeout: 120000 }, (err) =>
+        err ? reject(err) : resolve()
+      );
+    }
+  });
+}
+
+function findIndexHtmlRoot(extractDir) {
+  if (fs.existsSync(path.join(extractDir, 'index.html'))) {
+    return extractDir;
+  }
+  const entries = fs.readdirSync(extractDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      const candidate = path.join(extractDir, entry.name);
+      if (fs.existsSync(path.join(candidate, 'index.html'))) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+function isUpdateNewer(current, remote) {
+  if (!remote || typeof remote !== 'object') return false;
+  const remoteBuild = typeof remote.buildId === 'string' ? remote.buildId.trim() : '';
+  if (!remoteBuild) return false;
+  if (!current.hasLiveBundle) return true;
+  if (current.buildId && remoteBuild === current.buildId) return false;
+  if (current.builtAt && typeof remote.builtAt === 'string') {
+    const curMs = Date.parse(current.builtAt);
+    const remMs = Date.parse(remote.builtAt);
+    if (!Number.isNaN(curMs) && !Number.isNaN(remMs) && remMs <= curMs) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function promptNativeUpdateIfFallback(remote) {
+  if (!mainWindow || mainWindow.isDestroyed() || hasLiveDistBundle()) return;
+  if (!remote || !remote.buildId || promptedBuildId === remote.buildId) return;
+  promptedBuildId = remote.buildId;
+  const detailLines = [
+    'Version: ' + (remote.version || 'latest') + (remote.shortSha ? ' (' + remote.shortSha + ')' : ''),
+    remote.notes ? 'Notes: ' + remote.notes : '',
+    'Click "Update now" to download and open the latest version automatically without reinstalling.',
+  ].filter(Boolean);
+  const res = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: APP_NAME + ' — Update Available',
+    message: 'A new version of ' + APP_NAME + ' is ready from GitHub.',
+    detail: detailLines.join('\\n'),
+    buttons: ['Update now', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (res.response === 0) {
+    const applied = await applyUpdateInternal();
+    if (!applied.ok && mainWindow && !mainWindow.isDestroyed()) {
+      await dialog.showMessageBox(mainWindow, {
+        type: 'error',
+        title: APP_NAME + ' — Update Failed',
+        message: 'Could not download the update right now.',
+        detail: applied.message || 'Please check your internet connection and try again.',
+      });
+    }
+  }
+}
+
+async function checkForUpdatesInternal(silent = false) {
+  if (isApplyingUpdate) {
+    return { status: 'downloading', remote: latestRemoteUpdate };
+  }
+  const feeds = getFeedUrls();
+  if (!feeds) {
+    return {
+      status: 'not-configured',
+      message: 'GitHub update repo is not configured in this kit.',
+    };
+  }
+  try {
+    const sep = feeds.manifestUrl.includes('?') ? '&' : '?';
+    const urlWithBust = feeds.manifestUrl + sep + 't=' + Date.now();
+    const remote = await httpsGetJson(urlWithBust);
+    const current = getCurrentVersionInfo();
+    if (isUpdateNewer(current, remote)) {
+      latestRemoteUpdate = {
+        version: typeof remote.version === 'string' ? remote.version : current.version,
+        buildId: remote.buildId,
+        shortSha:
+          typeof remote.shortSha === 'string' ? remote.shortSha : String(remote.buildId).slice(0, 7),
+        builtAt: typeof remote.builtAt === 'string' ? remote.builtAt : '',
+        notes: typeof remote.notes === 'string' ? remote.notes : '',
+        zipUrl:
+          typeof remote.zipUrl === 'string' && /^https:\\/\\//i.test(remote.zipUrl)
+            ? remote.zipUrl
+            : feeds.zipUrl,
+      };
+      sendUpdateStatus({ status: 'available', remote: latestRemoteUpdate });
+      // On first launch before live-dist exists, app.html has no React banner — show a native prompt.
+      if (!current.hasLiveBundle) {
+        void promptNativeUpdateIfFallback(latestRemoteUpdate);
+      }
+      return { status: 'available', remote: latestRemoteUpdate };
+    }
+    latestRemoteUpdate = null;
+    if (!silent) {
+      sendUpdateStatus({ status: 'up-to-date' });
+    }
+    return { status: 'up-to-date' };
+  } catch (err) {
+    const statusCode = err && err.statusCode;
+    const message =
+      statusCode === 404
+        ? 'No web update release found yet (or repository is private).'
+        : err instanceof Error
+          ? err.message
+          : 'Could not check GitHub for updates.';
+    if (!silent) {
+      sendUpdateStatus({ status: 'error', message });
+    }
+    return { status: 'error', message };
+  }
+}
+
+async function applyUpdateInternal() {
+  if (isApplyingUpdate) return { ok: false, message: 'Update is already in progress.' };
+  const feeds = getFeedUrls();
+  if (!feeds) return { ok: false, message: 'Update feed is not configured.' };
+
+  if (!latestRemoteUpdate) {
+    const check = await checkForUpdatesInternal(true);
+    if (check.status !== 'available' || !latestRemoteUpdate) {
+      return { ok: false, message: check.message || 'Already up to date.' };
+    }
+  }
+
+  isApplyingUpdate = true;
+  const userData = app.getPath('userData');
+  const tempZip = path.join(app.getPath('temp'), 'zain-web-update-' + Date.now() + '.zip');
+  const stagingDir = path.join(userData, 'live-dist-staging');
+  const liveDir = getLiveDistDir();
+  const prevDir = path.join(userData, 'live-dist-prev');
+
+  try {
+    sendUpdateStatus({ status: 'downloading', progress: 0, remote: latestRemoteUpdate });
+    const sep = latestRemoteUpdate.zipUrl.includes('?') ? '&' : '?';
+    const zipUrl = latestRemoteUpdate.zipUrl + sep + 't=' + Date.now();
+    await downloadFile(zipUrl, tempZip, (pct) => {
+      sendUpdateStatus({ status: 'downloading', progress: pct, remote: latestRemoteUpdate });
+    });
+
+    sendUpdateStatus({ status: 'applying', progress: 100, remote: latestRemoteUpdate });
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    fs.mkdirSync(stagingDir, { recursive: true });
+    await extractZip(tempZip, stagingDir);
+
+    const extractedRoot = findIndexHtmlRoot(stagingDir);
+    if (!extractedRoot) {
+      throw new Error('Downloaded update archive did not contain index.html');
+    }
+
+    const versionFile = path.join(extractedRoot, 'version.json');
+    if (!fs.existsSync(versionFile)) {
+      fs.writeFileSync(versionFile, JSON.stringify(latestRemoteUpdate, null, 2), 'utf8');
+    }
+
+    fs.rmSync(prevDir, { recursive: true, force: true });
+    if (fs.existsSync(liveDir)) {
+      fs.renameSync(liveDir, prevDir);
+    }
+    try {
+      fs.renameSync(extractedRoot, liveDir);
+    } catch (swapErr) {
+      if (fs.existsSync(prevDir) && !fs.existsSync(liveDir)) {
+        fs.renameSync(prevDir, liveDir);
+      }
+      throw swapErr;
+    }
+    fs.rmSync(prevDir, { recursive: true, force: true });
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    fs.rmSync(tempZip, { force: true });
+
+    latestRemoteUpdate = null;
+
+    // Clear ONLY HTTP asset cache (never touches localStorage / IndexedDB / user data)
+    await session.defaultSession.clearCache().catch(() => {});
+
+    isApplyingUpdate = false;
+    if (mainWindow && !mainWindow.isDestroyed() && localUrlGlobal) {
+      await mainWindow.loadURL(localUrlGlobal);
+    }
+    return { ok: true };
+  } catch (err) {
+    isApplyingUpdate = false;
+    fs.rmSync(tempZip, { force: true });
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    const message = err instanceof Error ? err.message : 'Failed to apply update.';
+    sendUpdateStatus({ status: 'error', message });
+    return { ok: false, message };
+  }
+}
+
+function createStaticServer() {
+  const handler = (req, res) => {
+    if (!hasLiveDistBundle()) {
+      if (fs.existsSync(FALLBACK_HTML_PATH)) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+        });
+        fs.createReadStream(FALLBACK_HTML_PATH).pipe(res);
+      } else {
+        res.writeHead(404);
+        res.end('Offline fallback app.html not found.');
+      }
+      return;
+    }
+
+    const safeRoot = path.resolve(getLiveDistDir());
+    const rawUrl = (req.url || '/').split('?')[0].split('#')[0];
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(rawUrl);
+    } catch {
+      res.writeHead(400);
+      res.end('Bad Request');
+      return;
+    }
+
+    const relPath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\\/+/, '');
+    let filePath = path.resolve(safeRoot, relPath);
+
+    if (filePath !== safeRoot && !filePath.startsWith(safeRoot + path.sep)) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+
+    fs.stat(filePath, (err, stats) => {
+      if (err || !stats.isFile()) {
+        if (!path.extname(relPath)) {
+          filePath = path.join(safeRoot, 'index.html');
+        } else {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      const noCache = ext === '.html' || path.basename(filePath) === 'version.json';
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Cache-Control': noCache
+          ? 'no-cache, no-store, must-revalidate'
+          : 'public, max-age=31536000, immutable',
+      });
+      fs.createReadStream(filePath).pipe(res);
+    });
+  };
+
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer(handler);
+    srv.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        const fallback = http.createServer(handler);
+        fallback.listen(0, '127.0.0.1', () => {
+          server = fallback;
+          const addr = fallback.address();
+          resolve('http://127.0.0.1:' + addr.port);
+        });
+        fallback.on('error', reject);
+      } else {
+        reject(err);
+      }
+    });
+    srv.listen(PREFERRED_PORT, '127.0.0.1', () => {
+      server = srv;
+      const addr = srv.address();
+      resolve('http://127.0.0.1:' + addr.port);
+    });
+  });
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('zain:get-info', () => ({
+    ...getCurrentVersionInfo(),
+    updateAvailable: Boolean(latestRemoteUpdate),
+    remoteUpdate: latestRemoteUpdate,
+  }));
+
+  ipcMain.handle('zain:check-updates', () => checkForUpdatesInternal(false));
+  ipcMain.handle('zain:apply-update', () => applyUpdateInternal());
+}
+
+async function createWindow() {
+  const localUrl = await createStaticServer();
+  localUrlGlobal = localUrl;
   const cfg = readConfig();
   const remoteUrl =
     typeof cfg.remoteUrl === 'string' && /^https?:\\/\\//i.test(cfg.remoteUrl.trim())
       ? cfg.remoteUrl.trim()
       : '';
 
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1360,
     height: 860,
-    minWidth: 960,
-    minHeight: 620,
-    title: ${JSON.stringify(appName)},
-    autoHideMenuBar: true,
+    minWidth: 900,
+    minHeight: 600,
+    title: APP_NAME,
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     backgroundColor: '#143042',
-    ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
+    autoHideMenuBar: true,
     webPreferences: {
-      contextIsolation: true,
+      preload: fs.existsSync(PRELOAD_PATH) ? PRELOAD_PATH : undefined,
       nodeIntegration: false,
+      contextIsolation: true,
+      webSecurity: true,
       sandbox: true,
     },
   });
 
-  // Open external links in default browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\\/\\//i.test(url) && (!remoteUrl || !url.startsWith(remoteUrl))) {
-      shell.openExternal(url);
+  Menu.setApplicationMenu(null);
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\\/\\//i.test(url) && !url.startsWith(localUrl) && (!remoteUrl || !url.startsWith(remoteUrl))) {
+      void shell.openExternal(url);
       return { action: 'deny' };
     }
     return { action: 'allow' };
   });
 
-  if (remoteUrl) {
-    // Load the live hosted software so in-app "Update available" notifications work automatically
-    // without reinstalling; gracefully fall back to the bundled offline copy if unreachable.
+  if (remoteUrl && !getFeedUrls()) {
     let fellBack = false;
-    win.webContents.on('did-fail-load', (_event, errorCode, _desc, validatedURL) => {
+    mainWindow.webContents.on('did-fail-load', (_event, errorCode, _desc, validatedURL) => {
       if (fellBack || !validatedURL || !validatedURL.startsWith('http')) return;
-      if (errorCode === -3) return; // ignore aborted navigation
+      if (errorCode === -3) return;
       fellBack = true;
-      win.loadFile(localAppPath);
+      void mainWindow.loadURL(localUrl);
     });
-    win.loadURL(remoteUrl).catch(() => {
+    mainWindow.loadURL(remoteUrl).catch(() => {
       if (!fellBack) {
         fellBack = true;
-        win.loadFile(localAppPath);
+        void mainWindow.loadURL(localUrl);
       }
     });
   } else {
-    win.loadFile(localAppPath);
+    await mainWindow.loadURL(localUrl);
   }
+
+  if (getFeedUrls()) {
+    setTimeout(() => {
+      void checkForUpdatesInternal(true);
+    }, INITIAL_UPDATE_CHECK_DELAY_MS);
+    if (updateTimer) clearInterval(updateTimer);
+    updateTimer = setInterval(() => {
+      void checkForUpdatesInternal(true);
+    }, UPDATE_CHECK_INTERVAL_MS);
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 }
 
 app.whenReady().then(() => {
-  createWindow();
+  registerIpcHandlers();
+  void createWindow();
+
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createWindow();
+    }
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (updateTimer) {
+    clearInterval(updateTimer);
+    updateTimer = null;
+  }
+  if (server) {
+    try {
+      server.close();
+    } catch {
+      // ignore
+    }
+    server = null;
+  }
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
 });
 `;
 
@@ -1383,32 +2028,54 @@ if not exist node_modules (
 call npm start
 `;
 
-  const guide = `${appName} — Windows PC & Mac Desktop Software Kit
-===================================================
+  const updateGuideBlock = cleanGithubRepo
+    ? `This client kit is connected to GitHub repository: ${cleanGithubRepo} (channel: web-update-latest)
 
-Everything inside this folder is already named and ready — no renaming needed.
+Every time you edit ${appName} and publish changes to GitHub:
+1. GitHub Actions automatically builds and publishes the new live bundle (~30 seconds).
+2. Your client's installed software checks GitHub automatically on startup and every 15 minutes.
+3. They see an "Update available" notification inside the software.
+4. They click "Update now" — the software updates itself in seconds without reinstalling
+   and without losing any of their saved records.
 
-HOW UPDATES WORK (NO REINSTALLING NEEDED):
-${
-  cleanRemoteUrl
-    ? `This kit is configured to load your live app URL (${cleanRemoteUrl}) when online
+IMPORTANT:
+- The GitHub repository (${cleanGithubRepo}) must be set to PUBLIC so client PCs can download
+  updates without a GitHub login or token.
+- Business data stays private in each client's own Firebase account / PC (never stored in GitHub).
+- First launch opens the latest software as soon as the client clicks "Update now" while online.`
+    : cleanRemoteUrl
+      ? `This kit is configured to load your live app URL (${cleanRemoteUrl}) when online
 and automatically fall back to the bundled offline app.html when there is no internet.
-When you publish updates, the installed software displays an "Update available" notification
-so you just click "Update now" — no need to download a new ZIP or reinstall.`
-    : `This kit is configured for pure offline mode (app.html only). To get automatic
-"Update available" notifications without reinstalling, set a Live Update URL in
-Settings -> Install on PC / Desktop Software before downloading the ZIP.`
-}
+When you publish updates, the installed software notifies the user automatically
+so they can update without downloading a new ZIP or reinstalling.`
+      : `This kit is configured for offline-only mode (app.html).
+To enable automatic "Update available" notifications from GitHub for your clients:
+1. Open Settings -> Install on PC / Desktop Software in ${appName}.
+2. Enter your GitHub repository (owner/repo, e.g. yourname/zain-al-nojoom).
+3. Download a fresh PC Desktop Kit (.zip).`;
 
-AUTO-LOGOUT & SAVING:
+  const dataModeNote = includeData
+    ? 'Offline fallback (app.html): Includes your currently loaded records.'
+    : 'Offline fallback (app.html): Clean empty starter (no existing company records included).';
+
+  const guide = `${appName} — Client Windows PC & Mac Desktop Software Kit
+==========================================================
+
+Everything inside this folder is pre-configured and ready to hand to your client.
+
+AUTOMATIC UPDATES (NO REINSTALLING NEEDED):
+${updateGuideBlock}
+
+DATA PRIVACY:
+- ${dataModeNote}
 - Closing the software window automatically logs out for security.
-- Your data is always saved automatically AND you can click the Save button anytime.
-- Printing always opens Print Preview first before sending to a printer or PDF.
+- All records save automatically and can be backed up anytime.
+- Printing always opens Print Preview first before printing or saving as PDF.
 
 BUILD A STANDALONE WINDOWS INSTALLER (.exe):
-1. Extract this entire ZIP into a folder on your PC (for example Documents\\${slug}-desktop).
+1. Extract this entire ZIP into a folder on the PC (e.g. Documents\\${slug}-desktop).
 2. Double-click BUILD-WINDOWS.bat (requires Node.js LTS from https://nodejs.org/).
-3. When finished, your Setup .exe installer opens inside the "dist" folder.
+3. When finished, the Setup .exe installer opens inside the "dist" folder.
 4. Double-click the Setup .exe to install ${appName} like any regular PC program
    (with Desktop shortcut and Start Menu icon).
 
@@ -1419,23 +2086,26 @@ MAC INSTALLER (.dmg):
 - Open Terminal inside this folder and run:
   npm install
   npm run build:mac
+
+TIP FOR NON-TECHNICAL CLIENTS:
+If your client does not want to install Node.js to build the .exe, you can instead send them
+the ready-made Setup .exe directly from your GitHub repository's Releases page.
 `;
 
   const files: Array<{ name: string; content: string | Uint8Array }> = [
     { name: 'package.json', content: JSON.stringify(packageJson, null, 2) },
     { name: 'electron-main.cjs', content: mainCjs },
+    { name: 'preload.cjs', content: preloadCjs },
     { name: 'desktop-config.json', content: JSON.stringify(desktopConfig, null, 2) },
     { name: 'BUILD-WINDOWS.bat', content: buildWinBat.replace(/\n/g, '\r\n') },
     { name: 'RUN-DESKTOP.bat', content: runDesktopBat.replace(/\n/g, '\r\n') },
     { name: 'DESKTOP-BUILD-GUIDE.txt', content: guide.replace(/\n/g, '\r\n') },
+    {
+      name: 'app.html',
+      content: buildStandaloneHtml(offlineData, branding, includeData ? profile || null : null, theme),
+    },
   ];
 
-  if (data) {
-    files.push({
-      name: 'app.html',
-      content: buildStandaloneHtml(data, branding, profile || null, theme),
-    });
-  }
   if (iconBytes) {
     files.push({ name: 'icon.png', content: iconBytes });
   }

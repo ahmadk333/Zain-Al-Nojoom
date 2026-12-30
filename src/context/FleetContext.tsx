@@ -39,6 +39,7 @@ import {
   readOfflineSyncQueue,
   saveLocalFleet,
 } from '../lib/localStore';
+import { applyAppearance } from '../lib/theme';
 import { buildZainNov2026Data, ZAIN_NOV_2026_IMPORT_FLAG } from '../lib/zainData';
 import {
   CollectionKey,
@@ -100,7 +101,7 @@ const FleetContext = createContext<FleetContextValue | null>(null);
 const THEME_KEY = 'al_nojoom_theme';
 
 export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { session, authReady } = useAuth();
+  const { session, authReady, branding } = useAuth();
   const isOnline = useOnlineStatus();
 
   const [data, setData] = useState<FleetData>(EMPTY_FLEET);
@@ -133,12 +134,13 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    applyAppearance(branding, theme === 'dark');
     try {
       localStorage.setItem(THEME_KEY, theme);
     } catch {
       // ignore
     }
-  }, [theme]);
+  }, [branding, theme]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -491,6 +493,12 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         secondaryTo: trip.secondaryTo || '',
         secondarySaleAmount: trip.secondarySaleAmount ?? 0,
         secondaryNotes: trip.secondaryNotes || '',
+        customerPaymentMethod: trip.customerPaymentMethod || '',
+        customerPaymentStatus: trip.customerPaymentStatus || '',
+        customerPaymentRef: trip.customerPaymentRef || '',
+        driverPaymentMethod: trip.driverPaymentMethod || '',
+        driverPaymentStatus: trip.driverPaymentStatus || '',
+        driverPaymentRef: trip.driverPaymentRef || '',
         notes: trip.notes || '',
         sample: trip.sample,
         createdAt: trip.createdAt,
@@ -709,16 +717,24 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (autoImportAttemptedRef.current === uid) return;
 
     const current = latestDataRef.current;
+    const realTripCount = current.trips.filter((x) => x.id.startsWith('zn_trip_')).length;
+    const realTruckCount = current.trucks.filter((x) => x.id.startsWith('zn_tr_')).length;
+    const realDriverCount = current.drivers.filter((x) => x.id.startsWith('zn_dr_')).length;
     const isMissingCoreRealData =
-      current.trips.length === 0 && current.trucks.length === 0 && current.drivers.length === 0;
+      current.trips.length === 0 ||
+      current.trucks.length === 0 ||
+      current.drivers.length === 0 ||
+      realTripCount < 29 ||
+      realTruckCount < 9 ||
+      realDriverCount < 9;
 
-    let hasV4 = false;
+    let hasV5 = false;
     try {
-      hasV4 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
+      hasV5 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
     } catch {
       return;
     }
-    if (hasV4 && !isMissingCoreRealData) {
+    if (hasV5 && !isMissingCoreRealData) {
       autoImportAttemptedRef.current = uid;
       return;
     }
@@ -726,17 +742,14 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const sampleTargets = findSampleTargets(current);
     const zain = buildZainNov2026Data(uid);
-    const hasAnyRealZain =
-      current.trips.some((x) => x.id.startsWith('zn_trip_')) &&
-      current.trucks.some((x) => x.id.startsWith('zn_tr_')) &&
-      current.drivers.some((x) => x.id.startsWith('zn_dr_'));
+    const hasAnyRealZain = realTripCount >= 29 && realTruckCount >= 9 && realDriverCount >= 9;
 
     if (!hasAnyRealZain || isMissingCoreRealData) {
       void importZainNov2026Records();
       return;
     }
 
-    // Safe cleanup + additive sync: remove sample records, insert missing real PDF records, enrich structured locations/docs/driver notes without overwriting edited trips or createdAt
+    // Safe cleanup + additive sync: remove sample records, insert missing real PDF records, enrich payment methods & locations without overwriting edited trips or createdAt
     const sampleKeys = new Set(sampleTargets.map((t) => `${t.col}:${t.id}`));
     const putOps: Array<{ col: CollectionKey; id: string; record: Record<string, unknown> }> = [];
     for (const col of COLS) {
@@ -744,6 +757,25 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const cur = (current[col] || []).find((x) => x.id === item.id);
         if (!cur) {
           putOps.push({ col, id: item.id, record: item as unknown as Record<string, unknown> });
+        } else if (col === 'trips') {
+          const curTp = cur as Trip;
+          const freshTp = item as Trip;
+          if (!curTp.customerPaymentMethod || !curTp.driverPaymentMethod && freshTp.driverPaymentMethod) {
+            putOps.push({
+              col: 'trips',
+              id: item.id,
+              record: {
+                ...curTp,
+                customerPaymentMethod: curTp.customerPaymentMethod || freshTp.customerPaymentMethod,
+                customerPaymentStatus: curTp.customerPaymentStatus || freshTp.customerPaymentStatus,
+                customerPaymentRef: curTp.customerPaymentRef || freshTp.customerPaymentRef,
+                driverPaymentMethod: curTp.driverPaymentMethod || freshTp.driverPaymentMethod,
+                driverPaymentStatus: curTp.driverPaymentStatus || freshTp.driverPaymentStatus,
+                createdAt: curTp.createdAt || freshTp.createdAt,
+                updatedAt: Date.now(),
+              },
+            });
+          }
         } else if (col === 'places') {
           const curPl = cur as Place;
           const freshPl = item as Place;

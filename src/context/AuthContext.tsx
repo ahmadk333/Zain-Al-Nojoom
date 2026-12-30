@@ -148,6 +148,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       currency: 'SAR',
       defaultFuelRate: 0.69,
       defaultDieselPrice: 1.66,
+      accentColor: '#1f5f94',
+      fontFamily: 'default',
+      fontSize: 'normal',
     };
     setBranding(fresh);
     saveBranding(fresh);

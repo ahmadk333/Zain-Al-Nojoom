@@ -28,6 +28,11 @@ export type DriverStatus = 'Active' | 'On leave' | 'Inactive';
 export type TripStatus = 'Planned' | 'Loaded' | 'On the way' | 'Delivered' | 'Cancelled';
 export type TripType = 'One-way' | 'Round trip';
 export type CompanyDocKind = 'pdf' | 'image' | 'text' | 'link';
+export type PaymentMethod = 'Cash' | 'Online / Bank' | '';
+export type CustomerPaymentStatus = 'Paid' | 'Pending' | 'Invoiced' | '';
+export type DriverPaymentStatus = 'Paid' | 'Pending' | '';
+export type FontPresetId = 'default' | 'inter' | 'poppins' | 'roboto' | 'jakarta' | 'cairo';
+export type FontScaleId = 'compact' | 'normal' | 'large';
 
 export interface BaseRecord {
   id: string;
@@ -131,6 +136,13 @@ export interface Trip extends BaseRecord {
   secondaryTo?: string;
   secondarySaleAmount?: number;
   secondaryNotes?: string;
+  // Payment methods (Cash or Online / Bank)
+  customerPaymentMethod?: PaymentMethod;
+  customerPaymentStatus?: CustomerPaymentStatus;
+  customerPaymentRef?: string;
+  driverPaymentMethod?: PaymentMethod;
+  driverPaymentStatus?: DriverPaymentStatus;
+  driverPaymentRef?: string;
   notes: string;
 }
 
@@ -186,6 +198,9 @@ export interface AppBranding {
   currency: string;
   defaultFuelRate: number;
   defaultDieselPrice: number;
+  accentColor?: string;
+  fontFamily?: FontPresetId;
+  fontSize?: FontScaleId;
 }
 
 export interface UserProfile {
