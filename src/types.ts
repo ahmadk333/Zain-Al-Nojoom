@@ -236,7 +236,18 @@ export interface FleetData {
   documents: CompanyDocument[];
 }
 
-export type SidebarStyleId = 'striped' | 'solid';
+export type SidebarStyleId =
+  | 'striped'
+  | 'horizontal'
+  | 'diagonal'
+  | 'grid'
+  | 'dots'
+  | 'gradient'
+  | 'solid';
+export type SidebarNavStyleId = 'pill' | 'bar' | 'solid';
+export type HeaderStyleId = 'surface' | 'sidebar' | 'accent';
+export type CardStyleId = 'bordered' | 'elevated' | 'bold' | 'flat';
+export type TableDensityId = 'compact' | 'normal' | 'spacious';
 export type SidebarWidthId = 'compact' | 'normal' | 'wide';
 export type BgPresetId = 'default' | 'white' | 'warm' | 'cool' | 'gray';
 export type CornerStyleId = 'sharp' | 'normal' | 'rounded';
@@ -255,8 +266,20 @@ export interface AppBranding {
   accentColor?: string;
   sidebarColor?: string;
   sidebarStyle?: SidebarStyleId;
+  sidebarLineOpacity?: number; // 0 to 30 (%)
+  sidebarLineSize?: number; // 6 to 32 (px)
+  sidebarLineColor?: string; // '' = auto contrast, or #hex
+  sidebarNavStyle?: SidebarNavStyleId;
+  sidebarShowCounts?: boolean;
   sidebarWidth?: SidebarWidthId;
+  headerStyle?: HeaderStyleId;
+  cardStyle?: CardStyleId;
+  tableDensity?: TableDensityId;
   bgPreset?: BgPresetId;
+  customBgColor?: string;
+  customSurfaceColor?: string;
+  customLineColor?: string;
+  customInkColor?: string;
   cornerStyle?: CornerStyleId;
   fontFamily?: FontPresetId;
   fontSize?: FontScaleId;

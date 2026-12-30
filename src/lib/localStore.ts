@@ -22,8 +22,20 @@ export const DEFAULT_BRANDING: AppBranding = {
   accentColor: '#1f5f94',
   sidebarColor: '',
   sidebarStyle: 'striped',
+  sidebarLineOpacity: 5,
+  sidebarLineSize: 12,
+  sidebarLineColor: '',
+  sidebarNavStyle: 'pill',
+  sidebarShowCounts: true,
   sidebarWidth: 'normal',
+  headerStyle: 'surface',
+  cardStyle: 'bordered',
+  tableDensity: 'normal',
   bgPreset: 'default',
+  customBgColor: '',
+  customSurfaceColor: '',
+  customLineColor: '',
+  customInkColor: '',
   cornerStyle: 'normal',
   fontFamily: 'default',
   fontSize: 'normal',
@@ -41,23 +53,62 @@ export function loadBranding(): AppBranding {
     const rawLogo = typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl.trim() : '';
     const validFonts = ['default', 'inter', 'poppins', 'roboto', 'jakarta', 'cairo'] as const;
     const validScales = ['compact', 'normal', 'large'] as const;
-    const validSidebarStyles = ['striped', 'solid'] as const;
+    const validSidebarStyles = [
+      'striped',
+      'horizontal',
+      'diagonal',
+      'grid',
+      'dots',
+      'gradient',
+      'solid',
+    ] as const;
+    const validSidebarNavStyles = ['pill', 'bar', 'solid'] as const;
+    const validHeaderStyles = ['surface', 'sidebar', 'accent'] as const;
+    const validCardStyles = ['bordered', 'elevated', 'bold', 'flat'] as const;
+    const validTableDensities = ['compact', 'normal', 'spacious'] as const;
     const validSidebarWidths = ['compact', 'normal', 'wide'] as const;
     const validBgPresets = ['default', 'white', 'warm', 'cool', 'gray'] as const;
     const validCornerStyles = ['sharp', 'normal', 'rounded'] as const;
-    const accentColor =
-      typeof parsed.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accentColor.trim())
-        ? parsed.accentColor.trim().toLowerCase()
-        : DEFAULT_BRANDING.accentColor;
-    const sidebarColor =
-      typeof parsed.sidebarColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.sidebarColor.trim())
-        ? parsed.sidebarColor.trim().toLowerCase()
-        : '';
+    const optHex = (v: unknown) =>
+      typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim().toLowerCase() : '';
+    const accentColor = optHex(parsed.accentColor) || DEFAULT_BRANDING.accentColor;
+    const sidebarColor = optHex(parsed.sidebarColor);
+    const sidebarLineColor = optHex(parsed.sidebarLineColor);
+    const customBgColor = optHex(parsed.customBgColor);
+    const customSurfaceColor = optHex(parsed.customSurfaceColor);
+    const customLineColor = optHex(parsed.customLineColor);
+    const customInkColor = optHex(parsed.customInkColor);
     const sidebarStyle = validSidebarStyles.includes(
       parsed.sidebarStyle as typeof validSidebarStyles[number]
     )
       ? parsed.sidebarStyle
       : DEFAULT_BRANDING.sidebarStyle;
+    const sidebarNavStyle = validSidebarNavStyles.includes(
+      parsed.sidebarNavStyle as typeof validSidebarNavStyles[number]
+    )
+      ? parsed.sidebarNavStyle
+      : DEFAULT_BRANDING.sidebarNavStyle;
+    const headerStyle = validHeaderStyles.includes(
+      parsed.headerStyle as typeof validHeaderStyles[number]
+    )
+      ? parsed.headerStyle
+      : DEFAULT_BRANDING.headerStyle;
+    const cardStyle = validCardStyles.includes(parsed.cardStyle as typeof validCardStyles[number])
+      ? parsed.cardStyle
+      : DEFAULT_BRANDING.cardStyle;
+    const tableDensity = validTableDensities.includes(
+      parsed.tableDensity as typeof validTableDensities[number]
+    )
+      ? parsed.tableDensity
+      : DEFAULT_BRANDING.tableDensity;
+    const lineOp = Number(parsed.sidebarLineOpacity);
+    const sidebarLineOpacity =
+      Number.isFinite(lineOp) && lineOp >= 0 && lineOp <= 30 ? lineOp : 5;
+    const lineSz = Number(parsed.sidebarLineSize);
+    const sidebarLineSize =
+      Number.isFinite(lineSz) && lineSz >= 6 && lineSz <= 32 ? lineSz : 12;
+    const sidebarShowCounts =
+      typeof parsed.sidebarShowCounts === 'boolean' ? parsed.sidebarShowCounts : true;
     const sidebarWidth = validSidebarWidths.includes(
       parsed.sidebarWidth as typeof validSidebarWidths[number]
     )
@@ -91,8 +142,20 @@ export function loadBranding(): AppBranding {
       accentColor,
       sidebarColor,
       sidebarStyle,
+      sidebarLineOpacity,
+      sidebarLineSize,
+      sidebarLineColor,
+      sidebarNavStyle,
+      sidebarShowCounts,
       sidebarWidth,
+      headerStyle,
+      cardStyle,
+      tableDensity,
       bgPreset,
+      customBgColor,
+      customSurfaceColor,
+      customLineColor,
+      customInkColor,
       cornerStyle,
       fontFamily,
       fontSize,

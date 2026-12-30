@@ -1,11 +1,15 @@
 import {
   AppBranding,
   BgPresetId,
+  CardStyleId,
   CornerStyleId,
   FontPresetId,
   FontScaleId,
+  HeaderStyleId,
+  SidebarNavStyleId,
   SidebarStyleId,
   SidebarWidthId,
+  TableDensityId,
 } from '../types';
 
 export interface AccentPreset {
@@ -47,8 +51,38 @@ export const SIDEBAR_PRESETS: SidebarPreset[] = [
 ];
 
 export const SIDEBAR_STYLES: Array<{ id: SidebarStyleId; label: string }> = [
-  { id: 'striped', label: 'Striped' },
-  { id: 'solid', label: 'Solid' },
+  { id: 'striped', label: 'Vertical lines' },
+  { id: 'horizontal', label: 'Horizontal lines' },
+  { id: 'diagonal', label: 'Diagonal stripes' },
+  { id: 'grid', label: 'Grid' },
+  { id: 'dots', label: 'Dots' },
+  { id: 'gradient', label: 'Gradient' },
+  { id: 'solid', label: 'Solid (none)' },
+];
+
+export const SIDEBAR_NAV_STYLES: Array<{ id: SidebarNavStyleId; label: string }> = [
+  { id: 'pill', label: 'Soft Highlight' },
+  { id: 'bar', label: 'Left Accent Bar' },
+  { id: 'solid', label: 'Solid Fill' },
+];
+
+export const HEADER_STYLES: Array<{ id: HeaderStyleId; label: string }> = [
+  { id: 'surface', label: 'White / Surface' },
+  { id: 'sidebar', label: 'Match Sidebar' },
+  { id: 'accent', label: 'Match Accent' },
+];
+
+export const CARD_STYLES: Array<{ id: CardStyleId; label: string }> = [
+  { id: 'bordered', label: 'Crisp Border' },
+  { id: 'elevated', label: 'Soft Shadow' },
+  { id: 'bold', label: 'Bold Border' },
+  { id: 'flat', label: 'Flat Minimal' },
+];
+
+export const TABLE_DENSITIES: Array<{ id: TableDensityId; label: string; py: string; px: string }> = [
+  { id: 'compact', label: 'Compact', py: '0.35rem', px: '0.6rem' },
+  { id: 'normal', label: 'Normal', py: '0.6rem', px: '0.85rem' },
+  { id: 'spacious', label: 'Spacious', py: '0.9rem', px: '1.1rem' },
 ];
 
 export const SIDEBAR_WIDTHS: Array<{ id: SidebarWidthId; label: string; px: string }> = [
@@ -205,6 +239,210 @@ export const FONT_SCALES: Array<{ id: FontScaleId; label: string; px: string }> 
   { id: 'large', label: 'Large', px: '15.5px' },
 ];
 
+export interface FullThemePreset {
+  id: string;
+  label: string;
+  previewSide: string;
+  previewAccent: string;
+  previewBg: string;
+  values: Partial<AppBranding>;
+}
+
+export const FULL_THEME_PRESETS: FullThemePreset[] = [
+  {
+    id: 'classic-navy',
+    label: 'Classic Navy',
+    previewSide: '#143042',
+    previewAccent: '#1f5f94',
+    previewBg: '#edf1f1',
+    values: {
+      accentColor: '#1f5f94',
+      sidebarColor: '#143042',
+      sidebarStyle: 'striped',
+      sidebarLineOpacity: 5,
+      sidebarLineSize: 12,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'pill',
+      headerStyle: 'surface',
+      cardStyle: 'bordered',
+      bgPreset: 'default',
+      cornerStyle: 'normal',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'modern-white',
+    label: 'Modern White',
+    previewSide: '#f7f9fa',
+    previewAccent: '#374da6',
+    previewBg: '#f7f8fa',
+    values: {
+      accentColor: '#374da6',
+      sidebarColor: '#f7f9fa',
+      sidebarStyle: 'solid',
+      sidebarLineOpacity: 4,
+      sidebarLineSize: 12,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'pill',
+      headerStyle: 'surface',
+      cardStyle: 'elevated',
+      bgPreset: 'white',
+      cornerStyle: 'rounded',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'emerald-ops',
+    label: 'Emerald Fleet',
+    previewSide: '#0f2d24',
+    previewAccent: '#167a52',
+    previewBg: '#edf1f1',
+    values: {
+      accentColor: '#167a52',
+      sidebarColor: '#0f2d24',
+      sidebarStyle: 'diagonal',
+      sidebarLineOpacity: 6,
+      sidebarLineSize: 14,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'bar',
+      headerStyle: 'surface',
+      cardStyle: 'bordered',
+      bgPreset: 'default',
+      cornerStyle: 'normal',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'midnight-pro',
+    label: 'Midnight Pro',
+    previewSide: '#0f172a',
+    previewAccent: '#1f5f94',
+    previewBg: '#e8eff6',
+    values: {
+      accentColor: '#1f5f94',
+      sidebarColor: '#0f172a',
+      sidebarStyle: 'gradient',
+      sidebarLineOpacity: 6,
+      sidebarLineSize: 16,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'solid',
+      headerStyle: 'sidebar',
+      cardStyle: 'elevated',
+      bgPreset: 'cool',
+      cornerStyle: 'rounded',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'desert-gold',
+    label: 'Desert Gold',
+    previewSide: '#2c2119',
+    previewAccent: '#9e5d00',
+    previewBg: '#f3f0e8',
+    values: {
+      accentColor: '#9e5d00',
+      sidebarColor: '#2c2119',
+      sidebarStyle: 'horizontal',
+      sidebarLineOpacity: 7,
+      sidebarLineSize: 16,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'bar',
+      headerStyle: 'surface',
+      cardStyle: 'bordered',
+      bgPreset: 'warm',
+      cornerStyle: 'sharp',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'royal-indigo',
+    label: 'Royal Indigo',
+    previewSide: '#1b2350',
+    previewAccent: '#374da6',
+    previewBg: '#e8eff6',
+    values: {
+      accentColor: '#374da6',
+      sidebarColor: '#1b2350',
+      sidebarStyle: 'dots',
+      sidebarLineOpacity: 10,
+      sidebarLineSize: 16,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'pill',
+      headerStyle: 'accent',
+      cardStyle: 'elevated',
+      bgPreset: 'cool',
+      cornerStyle: 'rounded',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'crimson-steel',
+    label: 'Crimson Steel',
+    previewSide: '#38161a',
+    previewAccent: '#a62b2b',
+    previewBg: '#eff0f2',
+    values: {
+      accentColor: '#a62b2b',
+      sidebarColor: '#38161a',
+      sidebarStyle: 'grid',
+      sidebarLineOpacity: 7,
+      sidebarLineSize: 18,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'bar',
+      headerStyle: 'surface',
+      cardStyle: 'bold',
+      bgPreset: 'gray',
+      cornerStyle: 'sharp',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+  {
+    id: 'slate-minimal',
+    label: 'Clean Minimal',
+    previewSide: '#1e2329',
+    previewAccent: '#3d4f5c',
+    previewBg: '#f7f8fa',
+    values: {
+      accentColor: '#3d4f5c',
+      sidebarColor: '#1e2329',
+      sidebarStyle: 'solid',
+      sidebarLineOpacity: 0,
+      sidebarLineSize: 12,
+      sidebarLineColor: '',
+      sidebarNavStyle: 'pill',
+      headerStyle: 'surface',
+      cardStyle: 'flat',
+      bgPreset: 'white',
+      cornerStyle: 'normal',
+      customBgColor: '',
+      customSurfaceColor: '',
+      customLineColor: '',
+      customInkColor: '',
+    },
+  },
+];
+
 function isValidHex(value?: string): value is string {
   return Boolean(value && /^#[0-9a-fA-F]{6}$/.test(value.trim()));
 }
@@ -222,6 +460,12 @@ function rgbToHex(r: number, g: number, b: number): string {
       .map((x) => x.toString(16).padStart(2, '0'))
       .join('')
   );
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
 }
 
 function mixHex(a: string, b: string, weightB: number): string {
@@ -249,7 +493,6 @@ export function resolveSidebarHex(
 
   if (isValidHex(branding.sidebarColor)) {
     const raw = branding.sidebarColor.trim().toLowerCase();
-    // In dark mode, keep an explicitly chosen light sidebar toned cleanly unless user truly picked light
     if (isDark && relativeLuminance(raw) > 0.55) {
       return '#111821';
     }
@@ -265,14 +508,78 @@ export function resolveSidebarHex(
       : mixHex(chosenAccent, '#09151c', 0.65);
 }
 
+function buildSidebarPatternCss(
+  style: SidebarStyleId,
+  ridgeRgba: string,
+  spacingPx: number,
+  effectiveBand: string,
+  isLightBand: boolean
+): { bgImage: string; bgSize: string } {
+  const s = Math.max(6, Math.min(32, Math.round(spacingPx || 12)));
+  const thin = Math.max(1, Math.round(s / 4));
+  switch (style) {
+    case 'solid':
+      return { bgImage: 'none', bgSize: 'auto' };
+    case 'horizontal':
+      return {
+        bgImage: `repeating-linear-gradient(0deg, ${ridgeRgba} 0 ${thin}px, transparent ${thin}px ${s}px)`,
+        bgSize: 'auto',
+      };
+    case 'diagonal':
+      return {
+        bgImage: `repeating-linear-gradient(135deg, ${ridgeRgba} 0 ${thin}px, transparent ${thin}px ${s}px)`,
+        bgSize: 'auto',
+      };
+    case 'grid':
+      return {
+        bgImage: `linear-gradient(to right, ${ridgeRgba} 1px, transparent 1px), linear-gradient(to bottom, ${ridgeRgba} 1px, transparent 1px)`,
+        bgSize: `${s}px ${s}px`,
+      };
+    case 'dots':
+      return {
+        bgImage: `radial-gradient(${ridgeRgba} ${Math.max(1.2, s / 10).toFixed(1)}px, transparent ${Math.max(1.2, s / 10).toFixed(1)}px)`,
+        bgSize: `${s}px ${s}px`,
+      };
+    case 'gradient': {
+      const top = isLightBand
+        ? mixHex(effectiveBand, '#ffffff', 0.5)
+        : mixHex(effectiveBand, '#ffffff', 0.12);
+      const bottom = isLightBand
+        ? mixHex(effectiveBand, '#000000', 0.08)
+        : mixHex(effectiveBand, '#000000', 0.28);
+      return {
+        bgImage: `linear-gradient(180deg, ${top} 0%, ${effectiveBand} 48%, ${bottom} 100%)`,
+        bgSize: 'auto',
+      };
+    }
+    case 'striped':
+    default:
+      return {
+        bgImage: `repeating-linear-gradient(90deg, ${ridgeRgba} 0 ${Math.max(2, Math.round(s / 3))}px, transparent ${Math.max(2, Math.round(s / 3))}px ${s}px)`,
+        bgSize: 'auto',
+      };
+  }
+}
+
 export function applyAppearance(
   branding: Pick<
     AppBranding,
     | 'accentColor'
     | 'sidebarColor'
     | 'sidebarStyle'
+    | 'sidebarLineOpacity'
+    | 'sidebarLineSize'
+    | 'sidebarLineColor'
+    | 'sidebarNavStyle'
     | 'sidebarWidth'
+    | 'headerStyle'
+    | 'cardStyle'
+    | 'tableDensity'
     | 'bgPreset'
+    | 'customBgColor'
+    | 'customSurfaceColor'
+    | 'customLineColor'
+    | 'customInkColor'
     | 'cornerStyle'
     | 'fontFamily'
     | 'fontSize'
@@ -298,7 +605,30 @@ export function applyAppearance(
 
   const effectiveBand = resolveSidebarHex(branding, isDark);
   const isLightBand = relativeLuminance(effectiveBand) > 0.5;
-  const isSolid = branding.sidebarStyle === 'solid';
+  const sidebarStyle: SidebarStyleId = branding.sidebarStyle || 'striped';
+  const lineOpacity =
+    typeof branding.sidebarLineOpacity === 'number' && Number.isFinite(branding.sidebarLineOpacity)
+      ? Math.max(0, Math.min(30, branding.sidebarLineOpacity))
+      : isDark
+        ? 4
+        : 5;
+  const lineSize =
+    typeof branding.sidebarLineSize === 'number' && Number.isFinite(branding.sidebarLineSize)
+      ? Math.max(6, Math.min(32, branding.sidebarLineSize))
+      : 12;
+  const lineBaseHex = isValidHex(branding.sidebarLineColor)
+    ? branding.sidebarLineColor.trim().toLowerCase()
+    : isLightBand
+      ? '#142428'
+      : '#ffffff';
+  const ridgeRgba = hexToRgba(lineBaseHex, lineOpacity / 100);
+  const { bgImage, bgSize } = buildSidebarPatternCss(
+    sidebarStyle,
+    ridgeRgba,
+    lineSize,
+    effectiveBand,
+    isLightBand
+  );
 
   root.style.setProperty('--accent', effectiveAccent);
   root.style.setProperty('--accent-hover', effectiveHover);
@@ -307,6 +637,9 @@ export function applyAppearance(
 
   // Sidebar tokens with automatic high-contrast text & icon colors
   root.style.setProperty('--band', effectiveBand);
+  root.style.setProperty('--band-pattern', bgImage);
+  root.style.setProperty('--band-pattern-size', bgSize);
+  root.style.setProperty('--ridge', sidebarStyle === 'solid' ? 'transparent' : ridgeRgba);
   root.style.setProperty('--band-ink', isLightBand ? '#142428' : '#eef6fb');
   root.style.setProperty(
     '--band-muted',
@@ -343,27 +676,96 @@ export function applyAppearance(
     isLightBand ? mixHex(chosenHex, '#ffffff', 0.84) : 'rgba(255, 255, 255, 0.18)'
   );
   root.style.setProperty('--band-avatar-ink', isLightBand ? chosenHex : '#ffffff');
-  root.style.setProperty(
-    '--ridge',
-    isSolid
-      ? 'transparent'
-      : isLightBand
-        ? 'rgba(20, 36, 40, 0.032)'
-        : isDark
-          ? 'rgba(255, 255, 255, 0.035)'
-          : 'rgba(255, 255, 255, 0.045)'
-  );
 
   // Sidebar width
   const widthPreset = SIDEBAR_WIDTHS.find((w) => w.id === branding.sidebarWidth) || SIDEBAR_WIDTHS[1];
   root.style.setProperty('--band-width', widthPreset.px);
 
-  // Page background preset
+  // Page background, card surface, borders & text colors
   const bgPreset = BG_PRESETS.find((b) => b.id === branding.bgPreset) || BG_PRESETS[0];
-  root.style.setProperty('--bg', isDark ? bgPreset.darkBg : bgPreset.lightBg);
-  root.style.setProperty('--surface', isDark ? bgPreset.darkSurface : '#ffffff');
-  root.style.setProperty('--surface-2', isDark ? bgPreset.darkSurface2 : bgPreset.lightSurface2);
-  root.style.setProperty('--line', isDark ? bgPreset.darkLine : bgPreset.lightLine);
+  const baseBg = isValidHex(branding.customBgColor)
+    ? branding.customBgColor.trim().toLowerCase()
+    : isDark
+      ? bgPreset.darkBg
+      : bgPreset.lightBg;
+  const baseSurface = isValidHex(branding.customSurfaceColor)
+    ? branding.customSurfaceColor.trim().toLowerCase()
+    : isDark
+      ? bgPreset.darkSurface
+      : '#ffffff';
+  const baseLine = isValidHex(branding.customLineColor)
+    ? branding.customLineColor.trim().toLowerCase()
+    : isDark
+      ? bgPreset.darkLine
+      : bgPreset.lightLine;
+  const baseInk = isValidHex(branding.customInkColor)
+    ? branding.customInkColor.trim().toLowerCase()
+    : isDark
+      ? '#e6eff0'
+      : '#142428';
+  const baseInk2 = isValidHex(branding.customInkColor)
+    ? mixHex(baseInk, baseSurface, 0.36)
+    : isDark
+      ? '#9bb3b8'
+      : '#466065';
+  const baseSurface2 = isValidHex(branding.customBgColor)
+    ? mixHex(baseBg, baseInk, 0.06)
+    : isDark
+      ? bgPreset.darkSurface2
+      : bgPreset.lightSurface2;
+
+  root.style.setProperty('--bg', baseBg);
+  root.style.setProperty('--surface', baseSurface);
+  root.style.setProperty('--surface-2', baseSurface2);
+  root.style.setProperty('--line', baseLine);
+  root.style.setProperty('--ink', baseInk);
+  root.style.setProperty('--ink-2', baseInk2);
+
+  // Header bar style
+  const headerStyle: HeaderStyleId = branding.headerStyle || 'surface';
+  if (headerStyle === 'sidebar') {
+    root.style.setProperty('--header-bg', effectiveBand);
+    root.style.setProperty('--header-ink', isLightBand ? '#142428' : '#eef6fb');
+    root.style.setProperty('--header-border', isLightBand ? baseLine : 'rgba(255, 255, 255, 0.14)');
+    root.style.setProperty('--header-chip-bg', isLightBand ? baseBg : 'rgba(255, 255, 255, 0.1)');
+    root.style.setProperty('--header-chip-ink', isLightBand ? baseInk2 : '#e6eff0');
+  } else if (headerStyle === 'accent') {
+    const isLightAcc = relativeLuminance(effectiveAccent) > 0.46;
+    root.style.setProperty('--header-bg', effectiveAccent);
+    root.style.setProperty('--header-ink', effectiveInk);
+    root.style.setProperty('--header-border', isLightAcc ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.16)');
+    root.style.setProperty('--header-chip-bg', isLightAcc ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.14)');
+    root.style.setProperty('--header-chip-ink', effectiveInk);
+  } else {
+    root.style.setProperty('--header-bg', baseSurface);
+    root.style.setProperty('--header-ink', baseInk);
+    root.style.setProperty('--header-border', baseLine);
+    root.style.setProperty('--header-chip-bg', baseBg);
+    root.style.setProperty('--header-chip-ink', baseInk2);
+  }
+
+  // Card style (border thickness & elevation shadow across app)
+  const cardStyle: CardStyleId = branding.cardStyle || 'bordered';
+  if (cardStyle === 'elevated') {
+    root.style.setProperty('--card-border-w', '1px');
+    root.style.setProperty('--card-shadow', isDark ? '0 4px 16px rgba(0,0,0,0.35)' : '0 2px 10px rgba(20,36,40,0.07), 0 1px 2px rgba(20,36,40,0.04)');
+  } else if (cardStyle === 'bold') {
+    root.style.setProperty('--card-border-w', '2px');
+    root.style.setProperty('--card-shadow', 'none');
+  } else if (cardStyle === 'flat') {
+    root.style.setProperty('--card-border-w', '0px');
+    root.style.setProperty('--card-shadow', 'none');
+  } else {
+    root.style.setProperty('--card-border-w', '1px');
+    root.style.setProperty('--card-shadow', 'none');
+  }
+
+  // Table density
+  const density = TABLE_DENSITIES.find((d) => d.id === branding.tableDensity) || TABLE_DENSITIES[1];
+  root.style.setProperty('--tbl-py', density.py);
+  root.style.setProperty('--tbl-px', density.px);
+  root.dataset.cardStyle = cardStyle;
+  root.dataset.tableDensity = density.id;
 
   // Corner roundness
   const cornerPreset = CORNER_STYLES.find((c) => c.id === branding.cornerStyle) || CORNER_STYLES[1];

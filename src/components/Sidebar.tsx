@@ -183,6 +183,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <nav className="mt-5 space-y-0.5" aria-label="Primary navigation">
           {navItems.map(({ key, label, icon: Icon, count, badge }) => {
             const active = activeRoute === key;
+            const navStyle = branding.sidebarNavStyle || 'pill';
+            const showCount = count !== undefined && (badge || branding.sidebarShowCounts !== false);
+            const activeClasses =
+              navStyle === 'solid'
+                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                : navStyle === 'bar'
+                  ? 'bg-[var(--band-hover)] text-[var(--band-active-ink)] border-l-4 border-[var(--accent)] pl-2.5'
+                  : 'bg-[var(--band-active)] text-[var(--band-active-ink)]';
+            const iconClass = active
+              ? navStyle === 'solid'
+                ? 'text-[var(--accent-ink)]'
+                : 'text-[var(--band-icon-active)]'
+              : 'text-[var(--band-icon)]';
             return (
               <button
                 key={key}
@@ -191,23 +204,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[var(--band-active)] text-[var(--band-active-ink)]'
+                    ? activeClasses
                     : 'text-[var(--band-muted)] hover:bg-[var(--band-hover)] hover:text-[var(--band-ink)]'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    size={17}
-                    className={active ? 'text-[var(--band-icon-active)]' : 'text-[var(--band-icon)]'}
-                  />
+                  <Icon size={17} className={iconClass} />
                   <span className="truncate">{label}</span>
                 </span>
-                {count !== undefined && (
+                {showCount && (
                   <span
                     className={
                       badge
                         ? 'rounded bg-[#e5b04a] px-1.5 py-0.5 font-mono-tab text-[10px] font-bold text-[#142428]'
-                        : 'font-mono-tab text-xs text-[var(--band-muted)]'
+                        : active && navStyle === 'solid'
+                          ? 'font-mono-tab text-xs opacity-85'
+                          : 'font-mono-tab text-xs text-[var(--band-muted)]'
                     }
                   >
                     {count}

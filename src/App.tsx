@@ -256,12 +256,12 @@ const MainShell: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean compact top bar */}
-        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-[var(--line)] bg-[var(--surface)] px-4 sm:px-6">
+        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-[var(--header-border)] bg-[var(--header-bg)] text-[var(--header-ink)] px-4 sm:px-6 transition-colors duration-150">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-md border border-[var(--line)] p-1.5 text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+              className="lg:hidden rounded-md border border-[var(--header-border)] p-1.5 text-[var(--header-ink)] hover:opacity-80 cursor-pointer"
               aria-label="Open menu"
             >
               <Menu size={19} />
@@ -275,12 +275,12 @@ const MainShell: React.FC = () => {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 sm:px-3 py-1.5 text-xs text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--header-border)] bg-[var(--header-chip-bg)] px-2.5 sm:px-3 py-1.5 text-xs text-[var(--header-chip-ink)] hover:opacity-90 cursor-pointer whitespace-nowrap"
               aria-label="Search all records"
             >
               <Search size={14} className="shrink-0" />
               <span className="hidden sm:inline">Search all…</span>
-              <span className="hidden md:inline rounded border border-[var(--line)] px-1 py-0.2 font-mono-tab text-[10px]">
+              <span className="hidden md:inline rounded border border-[var(--header-border)] px-1 py-0.2 font-mono-tab text-[10px]">
                 Ctrl K
               </span>
             </button>
@@ -288,7 +288,7 @@ const MainShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPrintTarget({ type: 'report', kind: 'dashboard' })}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--header-border)] bg-[var(--header-chip-bg)] px-3 py-1.5 text-xs font-medium text-[var(--header-ink)] hover:opacity-90 cursor-pointer whitespace-nowrap"
               >
                 <Printer size={14} />
                 <span className="hidden sm:inline">Print summary</span>
@@ -299,7 +299,7 @@ const MainShell: React.FC = () => {
               disabled={isSavingAll}
               onClick={() => void handleManualSave()}
               title="Save all data offline on this device and sync online"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--header-border)] bg-[var(--header-chip-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--header-ink)] hover:opacity-90 cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               {isSavingAll ? (
                 <RefreshCw size={14} className="animate-spin text-[var(--accent)]" />
@@ -316,7 +316,7 @@ const MainShell: React.FC = () => {
               type="button"
               onClick={() => setImportOpen(true)}
               title="Import data from Excel, Word, PDF, or Image"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--header-border)] bg-[var(--header-chip-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--header-ink)] hover:opacity-90 cursor-pointer whitespace-nowrap"
             >
               <FileUp size={14} />
               <span className="hidden sm:inline">Import File</span>
@@ -324,7 +324,7 @@ const MainShell: React.FC = () => {
             <button
               type="button"
               onClick={() => openNewTrip()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] border border-white/15 hover:bg-[var(--accent-hover)] cursor-pointer whitespace-nowrap"
             >
               <Plus size={14} />
               New trip

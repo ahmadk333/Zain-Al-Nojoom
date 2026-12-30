@@ -32,6 +32,17 @@
   --band-avatar-bg: rgba(255, 255, 255, 0.18);
   --band-avatar-ink: #ffffff;
   --band-width: 256px;
+  --band-pattern: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 4px, transparent 4px 12px);
+  --band-pattern-size: auto;
+  --header-bg: #ffffff;
+  --header-ink: #142428;
+  --header-border: #cbd5d6;
+  --header-chip-bg: #edf1f1;
+  --header-chip-ink: #466065;
+  --card-border-w: 1px;
+  --card-shadow: none;
+  --tbl-py: 0.6rem;
+  --tbl-px: 0.85rem;
   --ui-radius-sm: 4px;
   --ui-radius-md: 6px;
   --ui-radius-lg: 8px;
@@ -97,15 +108,12 @@ body {
 
 .steel-band {
   background-color: var(--band);
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--ridge) 0 4px,
-    transparent 4px 12px
-  );
+  background-image: var(--band-pattern);
+  background-size: var(--band-pattern-size);
   color: var(--band-ink);
 }
 
-/* Dynamic corner roundness controlled from Settings -> Sidebar Color & Interface */
+/* Dynamic corner roundness controlled from Settings -> Side Color, Font & Interface */
 .rounded-lg {
   border-radius: var(--ui-radius-lg);
 }
@@ -114,6 +122,25 @@ body {
 }
 .rounded {
   border-radius: var(--ui-radius-sm);
+}
+
+/* Dynamic card border thickness & shadow across the whole workspace */
+html[data-card-style] main section.rounded-lg.bg-\[var\(--surface\)\],
+html[data-card-style] main div.rounded-lg.border.bg-\[var\(--surface\)\] {
+  border-width: var(--card-border-w);
+  box-shadow: var(--card-shadow);
+}
+
+/* Dynamic table spacing across all registers */
+html[data-table-density="compact"] main table th,
+html[data-table-density="compact"] main table td {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+html[data-table-density="spacious"] main table th,
+html[data-table-density="spacious"] main table td {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
 }
 
 .font-display {
