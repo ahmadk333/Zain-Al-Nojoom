@@ -16,6 +16,7 @@ import {
   truckInfo,
 } from '../lib/fleet';
 import { PrintTarget, RouteKey, Trip } from '../types';
+import { DashboardCharts } from './DashboardCharts';
 
 interface DashboardViewProps {
   onNavigate: (route: RouteKey) => void;
@@ -335,6 +336,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         ))}
       </div>
+
+      {/* Professional Interactive Analytics Charts */}
+      <DashboardCharts data={data} />
 
       {/* Main Panels */}
       <div className="grid gap-4 lg:grid-cols-2 items-start">
