@@ -283,6 +283,7 @@ export interface AppBranding {
   cornerStyle?: CornerStyleId;
   fontFamily?: FontPresetId;
   fontSize?: FontScaleId;
+  driverAppUrl?: string;
 }
 
 export interface UserProfile {

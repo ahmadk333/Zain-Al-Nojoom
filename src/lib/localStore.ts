@@ -39,6 +39,7 @@ export const DEFAULT_BRANDING: AppBranding = {
   cornerStyle: 'normal',
   fontFamily: 'default',
   fontSize: 'normal',
+  driverAppUrl: '',
 };
 
 export function loadBranding(): AppBranding {
@@ -159,6 +160,7 @@ export function loadBranding(): AppBranding {
       cornerStyle,
       fontFamily,
       fontSize,
+      driverAppUrl: typeof parsed.driverAppUrl === 'string' ? parsed.driverAppUrl.trim() : '',
     };
   } catch {
     return { ...DEFAULT_BRANDING };

@@ -11,8 +11,11 @@ import {
 import {
   ArrowLeft,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   FileText,
   Fuel,
   Gauge,
@@ -29,6 +32,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
+  buildDriverAppUrl,
+  copyTextSafe,
+  detectInAppBrowser,
   DRIVER_UPLOAD_CATEGORIES,
   fmtFileSize,
   loadLocalDriverSubmissions,
@@ -67,8 +73,9 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   initialCode = '',
   onExitDriverMode,
 }) => {
-  const { session, authReady, branding, signInWithGoogle, signOut } = useAuth();
+  const { session, authReady, branding, signInWithGoogle, loginWithEmail, signOut } = useAuth();
   const savedProfile = useRef(loadSavedDriverProfile());
+  const isInAppBrowser = useRef(detectInAppBrowser());
 
   const [tab, setTab] = useState<'upload' | 'history'>('upload');
   const [portalCode, setPortalCode] = useState<string>(
@@ -77,6 +84,14 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   const [portalInfo, setPortalInfo] = useState<DriverPortalConfig | null>(null);
   const [portalState, setPortalState] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
   const [portalError, setPortalError] = useState('');
+
+  // Mobile auth state
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [showEmailLogin, setShowEmailLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Form state
   const [category, setCategory] = useState<DriverUploadCategory>('Loaded Container');
@@ -186,12 +201,60 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     [branding.appName, driverName, session, truckPlate]
   );
 
+  // Sync portalCode if opened with a new initialCode prop
+  useEffect(() => {
+    const clean = normalizePortalCode(initialCode);
+    if (clean && clean !== portalCode) {
+      setPortalCode(clean);
+      setPortalState('idle');
+      setPortalError('');
+    }
+  }, [initialCode, portalCode]);
+
   useEffect(() => {
     if (!authReady || !session) return;
     if (portalCode && portalCode.length >= 4 && portalState === 'idle') {
       void verifyPortal(portalCode);
     }
   }, [authReady, portalCode, portalState, session, verifyPortal]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Could not sign in with Google on this browser. Please open this link in Chrome or Safari.'
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleEmailSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    try {
+      await loginWithEmail(loginEmail, loginPassword, 'cloud');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Invalid email or password.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleCopyMobileLink = async () => {
+    const shareUrl = buildDriverAppUrl(portalCode || undefined, branding.driverAppUrl);
+    const ok = await copyTextSafe(shareUrl);
+    if (ok) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    }
+  };
 
   // Subscribe to this driver's own submissions only
   useEffect(() => {
@@ -443,16 +506,92 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
             </div>
             {portalCode && (
               <p className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs font-medium">
-                Company code ready: <span className="font-mono-tab font-bold text-[var(--accent)]">{portalCode}</span>
+                Company code ready:{' '}
+                <span className="font-mono-tab font-bold text-[var(--accent)]">{portalCode}</span>
               </p>
             )}
+
+            {isInAppBrowser.current && (
+              <div className="rounded-lg border border-[var(--warn)]/40 bg-[var(--warn-soft)] p-3 text-left text-xs text-[var(--warn)] space-y-2">
+                <p className="font-semibold">Opened inside WhatsApp / app browser</p>
+                <p className="leading-snug">
+                  Google sign-in works best in <strong>Chrome</strong> or <strong>Safari</strong>. Copy this link and open it in your phone browser if sign-in does not pop up.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMobileLink()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--warn)]/50 bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink)] cursor-pointer"
+                >
+                  {linkCopied ? <Check size={12} /> : <Copy size={12} />}
+                  {linkCopied ? 'Link copied!' : 'Copy link for Chrome / Safari'}
+                </button>
+              </div>
+            )}
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-3 text-left text-xs text-[var(--bad)] space-y-2"
+              >
+                <p>{authError}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMobileLink()}
+                  className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
+                >
+                  <ExternalLink size={12} />
+                  {linkCopied ? 'Copied — paste in Chrome/Safari' : 'Copy link to open in Chrome/Safari'}
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => void signInWithGoogle()}
-              className="w-full rounded-lg bg-[var(--accent)] py-3 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+              disabled={authLoading}
+              onClick={() => void handleGoogleSignIn()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] py-3 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 cursor-pointer"
             >
-              Sign in with Google to Start
+              {authLoading && <Loader2 size={16} className="animate-spin" />}
+              {authLoading ? 'Signing in…' : 'Sign in with Google to Start'}
             </button>
+
+            <div className="pt-1 border-t border-[var(--line)]">
+              <button
+                type="button"
+                onClick={() => setShowEmailLogin((v) => !v)}
+                className="text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              >
+                {showEmailLogin ? 'Hide email sign-in' : 'Sign in with email & password instead'}
+              </button>
+              {showEmailLogin && (
+                <form onSubmit={(e) => void handleEmailSignIn(e)} className="mt-3 space-y-2.5 text-left">
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="Driver email address"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Password"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] py-2.5 text-xs font-semibold text-[var(--accent)] hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  >
+                    Sign in with Email
+                  </button>
+                </form>
+              )}
+            </div>
+
             <p className="text-[11px] text-[var(--ink-2)]">
               Drivers only see their own uploads—company invoices, profits, and private records remain completely hidden.
             </p>

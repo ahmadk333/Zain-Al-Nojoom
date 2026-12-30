@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FileUp, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff, X } from 'lucide-react';
+import { Check, FileUp, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff } from 'lucide-react';
 import { AccountView } from './components/AccountView';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardView } from './components/DashboardView';
@@ -14,6 +14,7 @@ import { LedgerModal } from './components/LedgerModal';
 import { ListView } from './components/ListView';
 import { MaintenanceView } from './components/MaintenanceView';
 import { MonthlyView } from './components/MonthlyView';
+import { NotificationCenter } from './components/NotificationCenter';
 import { PrintCenterView } from './components/PrintCenterView';
 import { PrintModal } from './components/PrintModal';
 import { SalesCostView } from './components/SalesCostView';
@@ -22,6 +23,7 @@ import { TripModal } from './components/TripModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FleetProvider, useFleet } from './context/FleetContext';
 import { useAppUpdate } from './hooks/useAppUpdate';
+import { parseDriverModeFromLocation } from './lib/driverPortal';
 import { EntityCollectionKey, LedgerEntry, PrintTarget, RouteKey, Trip } from './types';
 
 const ROUTE_TITLES: Record<RouteKey, string> = {
@@ -48,17 +50,9 @@ const MainShell: React.FC = () => {
 
   const [activeRoute, setActiveRoute] = useState<RouteKey>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [driverMode, setDriverMode] = useState<{ active: boolean; code: string }>(() => {
-    try {
-      const p = new URLSearchParams(window.location.search);
-      return {
-        active: p.get('mode') === 'driver',
-        code: (p.get('code') || '').trim().toUpperCase(),
-      };
-    } catch {
-      return { active: false, code: '' };
-    }
-  });
+  const [driverMode, setDriverMode] = useState<{ active: boolean; code: string }>(() =>
+    parseDriverModeFromLocation()
+  );
 
   // Modals
   const [tripModal, setTripModal] = useState<{
@@ -119,90 +113,23 @@ const MainShell: React.FC = () => {
     window.setTimeout(() => setJustSaved(false), 1800);
   };
 
-  const isUpdatingNow =
-    appUpdate.checkStatus === 'downloading' || appUpdate.checkStatus === 'applying';
-  const updateBanner = appUpdate.showUpdateBanner ? (
-    <div
-      role="status"
-      className="no-print fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-lg border border-[var(--accent)] bg-[var(--surface)] p-3.5 text-[var(--ink)] shadow-xl"
-    >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
-        <RefreshCw size={16} className={isUpdatingNow ? 'animate-spin' : ''} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold leading-tight">
-          {appUpdate.checkStatus === 'applying'
-            ? 'Applying update…'
-            : appUpdate.checkStatus === 'downloading'
-              ? `Downloading update… ${appUpdate.downloadProgress}%`
-              : `Update available${appUpdate.updateTag ? ` (${appUpdate.updateTag})` : ''}`}
-        </p>
-        <p className="mt-0.5 text-xs text-[var(--ink-2)]">
-          {isUpdatingNow
-            ? 'Your trips, documents, and saved data stay completely safe. The app will reload automatically.'
-            : appUpdate.updateNotes
-              ? `${appUpdate.updateNotes} — Click Update now to apply without reinstalling.`
-              : `A new version of ${branding.appName || 'Zain Al Nojoom'} is ready. Click update to apply the latest changes without reinstalling.`}
-        </p>
-        {isUpdatingNow && (
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
-            <div
-              className="h-full bg-[var(--accent)] transition-all duration-200"
-              style={{ width: `${Math.max(8, appUpdate.downloadProgress)}%` }}
-            />
-          </div>
-        )}
-        {!isUpdatingNow && (
-          <div className="mt-2.5 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void appUpdate.applyUpdate()}
-              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
-            >
-              Update now
-            </button>
-            <button
-              type="button"
-              onClick={appUpdate.dismissUpdate}
-              className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer"
-            >
-              Later
-            </button>
-          </div>
-        )}
-      </div>
-      {!isUpdatingNow && (
-        <button
-          type="button"
-          onClick={appUpdate.dismissUpdate}
-          aria-label="Dismiss update notification"
-          className="text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <X size={15} />
-        </button>
-      )}
-    </div>
-  ) : null;
-
   if (driverMode.active) {
     return (
-      <>
-        <DriverMobileApp
-          initialCode={driverMode.code}
-          onExitDriverMode={() => {
-            setDriverMode({ active: false, code: '' });
-            try {
-              const url = new URL(window.location.href);
-              url.searchParams.delete('mode');
-              url.searchParams.delete('code');
-              window.history.replaceState({}, '', url.toString());
-            } catch {
-              // ignore
-            }
-          }}
-        />
-        {updateBanner}
-      </>
+      <DriverMobileApp
+        initialCode={driverMode.code}
+        onExitDriverMode={() => {
+          setDriverMode({ active: false, code: '' });
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('mode');
+            url.searchParams.delete('code');
+            if (url.hash.includes('driver')) url.hash = '';
+            window.history.replaceState({}, '', url.toString());
+          } catch {
+            // ignore
+          }
+        }}
+      />
     );
   }
 
@@ -212,18 +139,12 @@ const MainShell: React.FC = () => {
         <p className="font-display text-2xl uppercase tracking-widest text-[var(--ink-2)]">
           Loading {branding.appName || 'Zain Al Nojoom'}…
         </p>
-        {updateBanner}
       </div>
     );
   }
 
   if (!session) {
-    return (
-      <>
-        <AuthScreen />
-        {updateBanner}
-      </>
-    );
+    return <AuthScreen />;
   }
 
   const openNewTrip = (defaults?: { truckId?: string; driverId?: string; contId?: string }) => {
@@ -321,6 +242,17 @@ const MainShell: React.FC = () => {
               <FileUp size={14} />
               <span className="hidden sm:inline">Import File</span>
             </button>
+            <NotificationCenter
+              updateAvailable={appUpdate.updateAvailable}
+              updateCheckStatus={appUpdate.checkStatus}
+              updateProgress={appUpdate.downloadProgress}
+              updateNotes={appUpdate.updateNotes}
+              updateTag={appUpdate.updateTag}
+              onCheckForUpdates={appUpdate.checkForUpdates}
+              onApplyUpdate={appUpdate.applyUpdate}
+              onNavigate={setActiveRoute}
+              onEditEntity={openEditEntity}
+            />
             <button
               type="button"
               onClick={() => openNewTrip()}
@@ -484,8 +416,6 @@ const MainShell: React.FC = () => {
           {toast.message}
         </div>
       )}
-
-      {updateBanner}
     </div>
   );
 };

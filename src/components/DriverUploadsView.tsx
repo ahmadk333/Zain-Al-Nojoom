@@ -8,21 +8,31 @@ import {
   FilePlus2,
   Fuel,
   Gauge,
+  Globe,
+  Link2,
   MapPin,
   MessageCircle,
+  Pencil,
   RefreshCw,
   Search,
+  Share2,
   Smartphone,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFleet } from '../context/FleetContext';
 import {
   buildDriverAppUrl,
+  buildDriverWhatsAppMessage,
   buildMonthChoices,
+  copyTextSafe,
+  DEFAULT_PUBLIC_DRIVER_APP_URL,
   downloadDataUrl,
   DRIVER_UPLOAD_CATEGORIES,
+  isPublicShareableUrl,
+  normalizeBaseWebUrl,
 } from '../lib/driverPortal';
 import { fmtFullDateTime, fmtMoney, fmtMonthLabel, isoDate, newId } from '../lib/fleet';
 import { DriverSubmission, DriverUploadCategory } from '../types';
@@ -32,7 +42,7 @@ interface DriverUploadsViewProps {
 }
 
 export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriverPreview }) => {
-  const { branding } = useAuth();
+  const { branding, session, updateBranding } = useAuth();
   const {
     data,
     driverSubmissions,
@@ -53,6 +63,8 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
   const [copied, setCopied] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
   const [lightbox, setLightbox] = useState<DriverSubmission | null>(null);
+  const [editingUrl, setEditingUrl] = useState(false);
+  const [urlDraft, setUrlDraft] = useState(branding.driverAppUrl || '');
 
   const monthChoices = useMemo(
     () => buildMonthChoices(driverSubmissions.map((s) => s.monthKey)),
@@ -84,7 +96,11 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
     });
   }, [catFilter, driverSubmissions, monthFilter, search, statusFilter]);
 
-  const driverUrl = portalConfig ? buildDriverAppUrl(portalConfig.portalCode) : buildDriverAppUrl();
+  const driverUrl = portalConfig
+    ? buildDriverAppUrl(portalConfig.portalCode, branding.driverAppUrl)
+    : buildDriverAppUrl(undefined, branding.driverAppUrl);
+
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const handleEnablePortal = async () => {
     setPortalBusy(true);
@@ -105,19 +121,58 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
   };
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(driverUrl);
+    const ok = await copyTextSafe(driverUrl);
+    if (ok) {
       setCopied(true);
-      showToast('Driver mobile app link copied.');
+      showToast('Clickable driver mobile app link copied.');
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      showToast('Copy failed. Please copy the link manually.', 'bad');
+    } else {
+      showToast('Copy failed. Tap or select the link below to copy.', 'bad');
     }
   };
 
   const handleWhatsAppShare = () => {
-    const text = `Open ${branding.appName || 'Zain Al Nojoom'} Driver Upload App to send container photos, diesel receipts, dashboard KM, location, and documents:\n${driverUrl}\nCompany Code: ${portalConfig?.portalCode || ''}`;
+    const text = buildDriverWhatsAppMessage(
+      branding.appName || 'Zain Al Nojoom',
+      driverUrl,
+      portalConfig?.portalCode
+    );
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleNativeShare = async () => {
+    try {
+      await navigator.share({
+        title: `${branding.appName || 'Zain Al Nojoom'} Driver Mobile App`,
+        text: buildDriverWhatsAppMessage(
+          branding.appName || 'Zain Al Nojoom',
+          driverUrl,
+          portalConfig?.portalCode
+        ),
+        url: driverUrl,
+      });
+    } catch {
+      // user cancelled or unsupported
+    }
+  };
+
+  const handleSaveCustomUrl = () => {
+    const trimmed = urlDraft.trim();
+    if (!trimmed) {
+      updateBranding({ driverAppUrl: '' });
+      setEditingUrl(false);
+      showToast('Reset Driver App link to default public web address.');
+      return;
+    }
+    const normalized = normalizeBaseWebUrl(trimmed);
+    if (!isPublicShareableUrl(normalized)) {
+      showToast('Enter a valid public https:// web address (not localhost or 127.0.0.1).', 'bad');
+      return;
+    }
+    updateBranding({ driverAppUrl: normalized });
+    setUrlDraft(normalized);
+    setEditingUrl(false);
+    showToast('Saved custom Driver Mobile App web address.');
   };
 
   const handleSaveToDocuments = async (sub: DriverSubmission) => {
@@ -277,54 +332,132 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
                   <MessageCircle size={14} className="text-[var(--ok)]" />
                   Send via WhatsApp
                 </button>
+                {canNativeShare && (
+                  <button
+                    type="button"
+                    onClick={() => void handleNativeShare()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
+                  >
+                    <Share2 size={14} />
+                    Share
+                  </button>
+                )}
+                <a
+                  href={driverUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-2)]"
+                >
+                  <ExternalLink size={14} />
+                  Open Link
+                </a>
                 <button
                   type="button"
                   onClick={() => onOpenDriverPreview(portalConfig.portalCode)}
                   className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
                 >
-                  <ExternalLink size={14} />
-                  Open Driver App
+                  <Smartphone size={14} />
+                  Preview Here
                 </button>
               </>
             )}
           </div>
         </div>
 
+        {session?.mode === 'local' && (
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-xs text-[var(--warn)]">
+            <WifiOff size={14} className="mt-0.5 shrink-0" />
+            <span>
+              You are currently signed in with an <strong>Offline Local</strong> account. Drivers sending photos from their own phones can only reach your office when you sign in with an <strong>Online (Cloud)</strong> account.
+            </span>
+          </div>
+        )}
+
         {portalConfig && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-[var(--ink-2)]">
-                Company Code:{' '}
-                <strong className="font-mono-tab rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-sm text-[var(--accent)]">
-                  {portalConfig.portalCode}
-                </strong>
-              </span>
-              <span className="truncate max-w-xs sm:max-w-md text-[var(--ink-2)] font-mono-tab">
-                {driverUrl}
-              </span>
+          <div className="mt-4 space-y-2.5 border-t border-[var(--line)] pt-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <span className="text-[var(--ink-2)] shrink-0">
+                  Company Code:{' '}
+                  <strong className="font-mono-tab rounded border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-sm text-[var(--accent)]">
+                    {portalConfig.portalCode}
+                  </strong>
+                </span>
+                <a
+                  href={driverUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open clickable driver mobile app link"
+                  className="inline-flex items-center gap-1.5 min-w-0 max-w-full sm:max-w-lg rounded border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 font-mono-tab text-[12px] font-medium text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--accent-soft)] transition-colors"
+                >
+                  <Link2 size={13} className="shrink-0" />
+                  <span className="truncate">{driverUrl}</span>
+                  <ExternalLink size={12} className="shrink-0 opacity-80" />
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUrlDraft(branding.driverAppUrl || '');
+                    setEditingUrl((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2.5 py-1 font-medium hover:bg-[var(--surface-2)] cursor-pointer"
+                >
+                  <Pencil size={12} />
+                  Web URL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleDriverPortalActive(!portalConfig.active)}
+                  className={`rounded-md border px-2.5 py-1 font-semibold cursor-pointer ${
+                    portalConfig.active
+                      ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]'
+                      : 'border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)]'
+                  }`}
+                >
+                  {portalConfig.active ? 'Active' : 'Paused'}
+                </button>
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void handleRotatePortal()}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2.5 py-1 font-medium hover:bg-[var(--surface-2)] cursor-pointer"
+                >
+                  <RefreshCw size={12} />
+                  New Code
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void toggleDriverPortalActive(!portalConfig.active)}
-                className={`rounded-md border px-2.5 py-1 font-semibold cursor-pointer ${
-                  portalConfig.active
-                    ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]'
-                    : 'border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)]'
-                }`}
-              >
-                {portalConfig.active ? 'Active' : 'Paused'}
-              </button>
-              <button
-                type="button"
-                disabled={portalBusy}
-                onClick={() => void handleRotatePortal()}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2.5 py-1 font-medium hover:bg-[var(--surface-2)] cursor-pointer"
-              >
-                <RefreshCw size={12} />
-                New Code
-              </button>
-            </div>
+
+            {editingUrl && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] p-2.5">
+                <Globe size={14} className="text-[var(--accent)] shrink-0" />
+                <input
+                  type="url"
+                  value={urlDraft}
+                  onChange={(e) => setUrlDraft(e.target.value)}
+                  placeholder={DEFAULT_PUBLIC_DRIVER_APP_URL}
+                  className="flex-1 rounded border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-tab text-xs focus:outline-none focus:border-[var(--accent)]"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSaveCustomUrl}
+                    className="rounded bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                  >
+                    Save URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingUrl(false)}
+                    className="rounded border border-[var(--line)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-2)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

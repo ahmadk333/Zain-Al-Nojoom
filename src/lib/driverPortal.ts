@@ -34,16 +34,153 @@ export function normalizePortalCode(raw: string): string {
     .slice(0, 24);
 }
 
-export function buildDriverAppUrl(portalCode?: string): string {
+export const DEFAULT_PUBLIC_DRIVER_APP_URL =
+  'https://ais-pre-m6qnzzlbo3b462nokjj3ux-157023696225.europe-west2.run.app';
+
+export function isPublicShareableUrl(rawUrl?: string): boolean {
+  if (!rawUrl || !rawUrl.trim()) return false;
   try {
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const url = new URL(base);
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.startsWith('ais-dev-')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeBaseWebUrl(rawUrl?: string): string {
+  const clean = (rawUrl || '').trim();
+  if (!clean) return '';
+  try {
+    const withProto = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    const u = new URL(withProto);
+    const pathname = u.pathname === '/' ? '' : u.pathname.replace(/\/+$/, '');
+    return `${u.origin}${pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+export function resolveDriverBaseUrl(customUrl?: string): string {
+  const normalizedCustom = normalizeBaseWebUrl(customUrl);
+  if (isPublicShareableUrl(normalizedCustom)) {
+    return normalizedCustom;
+  }
+  if (typeof window !== 'undefined') {
+    const current = normalizeBaseWebUrl(`${window.location.origin}${window.location.pathname}`);
+    if (isPublicShareableUrl(current)) {
+      return current;
+    }
+  }
+  return DEFAULT_PUBLIC_DRIVER_APP_URL;
+}
+
+export function buildDriverAppUrl(portalCode?: string, customBaseUrl?: string): string {
+  const base = resolveDriverBaseUrl(customBaseUrl);
+  try {
+    const url = new URL(`${base.replace(/\/+$/, '')}/`);
     url.searchParams.set('mode', 'driver');
-    if (portalCode) url.searchParams.set('code', portalCode);
+    if (portalCode) {
+      url.searchParams.set('code', normalizePortalCode(portalCode));
+    }
     return url.toString();
   } catch {
-    return portalCode ? `/?mode=driver&code=${portalCode}` : '/?mode=driver';
+    const codeParam = portalCode ? `&code=${encodeURIComponent(normalizePortalCode(portalCode))}` : '';
+    return `${DEFAULT_PUBLIC_DRIVER_APP_URL}/?mode=driver${codeParam}`;
   }
+}
+
+export function buildDriverWhatsAppMessage(
+  companyName: string,
+  driverUrl: string,
+  portalCode?: string
+): string {
+  const name = (companyName || 'Zain Al Nojoom').trim();
+  const lines = [
+    `*${name} — Driver Mobile App*`,
+    `Tap the link below to upload loaded container photos, diesel receipts, dashboard KM, GPS location, and delivery documents:`,
+    '',
+    driverUrl,
+    '',
+  ];
+  if (portalCode) {
+    lines.push(`Company Code: *${normalizePortalCode(portalCode)}*`);
+  }
+  return lines.join('\n');
+}
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function detectInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /WhatsApp|FBAN|FBAV|Instagram|Line\/|wv\)|Twitter|Snapchat|Telegram/i.test(ua);
+}
+
+export function parseDriverModeFromLocation(): { active: boolean; code: string } {
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('mode') === 'driver') {
+      return {
+        active: true,
+        code: normalizePortalCode(searchParams.get('code') || ''),
+      };
+    }
+    const rawHash = (window.location.hash || '').replace(/^#/, '');
+    if (rawHash.startsWith('driver')) {
+      const qIdx = rawHash.indexOf('?');
+      const hashParams = new URLSearchParams(qIdx >= 0 ? rawHash.slice(qIdx + 1) : '');
+      return {
+        active: true,
+        code: normalizePortalCode(hashParams.get('code') || ''),
+      };
+    }
+    if (rawHash.includes('mode=driver')) {
+      const hashParams = new URLSearchParams(rawHash.replace(/^\?/, ''));
+      return {
+        active: true,
+        code: normalizePortalCode(hashParams.get('code') || ''),
+      };
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return { active: false, code: '' };
 }
 
 export function loadLocalPortal(uid: string): DriverPortalConfig | null {

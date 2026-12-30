@@ -158,40 +158,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resetBranding = useCallback(() => {
-    const fresh: AppBranding = {
-      appName: 'Zain Al Nojoom',
-      tagline: 'Fleet dispatch & trip register',
-      logoDataUrl: '/assets/aistudio/Zain_background_1_White_1371b4a4.png',
-      address: '',
-      phone: '',
-      taxId: '',
-      defaultTripStatus: 'Planned',
-      currency: 'SAR',
-      defaultFuelRate: 0.69,
-      defaultDieselPrice: 1.66,
-      accentColor: '#1f5f94',
-      sidebarColor: '',
-      sidebarStyle: 'striped',
-      sidebarLineOpacity: 5,
-      sidebarLineSize: 12,
-      sidebarLineColor: '',
-      sidebarNavStyle: 'pill',
-      sidebarShowCounts: true,
-      sidebarWidth: 'normal',
-      headerStyle: 'surface',
-      cardStyle: 'bordered',
-      tableDensity: 'normal',
-      bgPreset: 'default',
-      customBgColor: '',
-      customSurfaceColor: '',
-      customLineColor: '',
-      customInkColor: '',
-      cornerStyle: 'normal',
-      fontFamily: 'default',
-      fontSize: 'normal',
-    };
-    setBranding(fresh);
-    saveBranding(fresh);
+    setBranding((prev) => {
+      const fresh: AppBranding = {
+        appName: 'Zain Al Nojoom',
+        tagline: 'Fleet dispatch & trip register',
+        logoDataUrl: '/assets/aistudio/Zain_background_1_White_1371b4a4.png',
+        address: '',
+        phone: '',
+        taxId: '',
+        defaultTripStatus: 'Planned',
+        currency: 'SAR',
+        defaultFuelRate: 0.69,
+        defaultDieselPrice: 1.66,
+        accentColor: '#1f5f94',
+        sidebarColor: '',
+        sidebarStyle: 'striped',
+        sidebarLineOpacity: 5,
+        sidebarLineSize: 12,
+        sidebarLineColor: '',
+        sidebarNavStyle: 'pill',
+        sidebarShowCounts: true,
+        sidebarWidth: 'normal',
+        headerStyle: 'surface',
+        cardStyle: 'bordered',
+        tableDensity: 'normal',
+        bgPreset: 'default',
+        customBgColor: '',
+        customSurfaceColor: '',
+        customLineColor: '',
+        customInkColor: '',
+        cornerStyle: 'normal',
+        fontFamily: 'default',
+        fontSize: 'normal',
+        driverAppUrl: prev.driverAppUrl || '',
+      };
+      saveBranding(fresh);
+      return fresh;
+    });
   }, []);
 
   const loadOrCreateCloudProfile = useCallback(async (user: User, override?: Partial<UserProfile>) => {
