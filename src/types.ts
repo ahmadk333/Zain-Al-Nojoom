@@ -281,6 +281,7 @@ export interface AuthSession {
   username?: string;
   emailVerified: boolean;
   provider: 'google' | 'password' | 'local';
+  hasPassword?: boolean;
 }
 
 export interface TruckInfo {

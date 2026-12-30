@@ -306,6 +306,20 @@ export async function updateOfflineMirrorPassword(uid: string, newPassword: stri
   saveLocalAccounts(accounts);
 }
 
+export function updateOfflineMirrorEmail(uid: string, newEmail: string): void {
+  const cleanEmail = newEmail.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) return;
+  const accounts = getLocalAccounts();
+  const idx = accounts.findIndex((a) => a.id === uid);
+  if (idx < 0) return;
+  accounts[idx] = {
+    ...accounts[idx],
+    email: cleanEmail,
+    profile: { ...accounts[idx].profile, email: cleanEmail },
+  };
+  saveLocalAccounts(accounts);
+}
+
 export interface OfflineSyncOp {
   col: CollectionKey;
   id: string;

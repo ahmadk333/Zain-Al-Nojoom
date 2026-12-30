@@ -3,8 +3,10 @@ import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   GoogleAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -12,6 +14,7 @@ import {
   updatePassword as fbUpdatePassword,
   updateProfile as fbUpdateProfile,
   User,
+  verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
@@ -33,6 +36,7 @@ import {
   saveBranding,
   setActiveLocalSessionId,
   updateLocalProfile,
+  updateOfflineMirrorEmail,
   updateOfflineMirrorPassword,
   upsertOfflineMirrorForCloudAccount,
 } from '../lib/localStore';
@@ -62,7 +66,12 @@ interface AuthContextValue {
   resetPassword: (email: string) => Promise<void>;
   saveProfile: (partial: Partial<Omit<UserProfile, 'ownerId'>>) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
-  changeLoginDetails: (input: { email: string; username?: string }) => Promise<void>;
+  changeLoginDetails: (input: {
+    email: string;
+    username?: string;
+    currentPassword?: string;
+  }) => Promise<{ message: string; verificationSent?: boolean }>;
+  linkEmailPassword: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   switchToLocalMode: () => Promise<void>;
 }
@@ -88,13 +97,25 @@ function cleanFirestoreError(err: unknown): string {
     return 'CLOUD_EMAIL_DISABLED';
   }
   if (code === 'auth/email-already-in-use') {
-    return 'An account with this email already exists. Try signing in instead.';
+    return 'An account with this email already exists. Try another email address.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid email address.';
   }
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
     return 'Invalid email or password.';
   }
   if (code === 'auth/weak-password') {
     return 'Password should be at least 6 characters.';
+  }
+  if (code === 'auth/requires-recent-login') {
+    return 'For security, please sign out and sign back in, then try again.';
+  }
+  if (code === 'auth/credential-already-in-use') {
+    return 'That email address is already linked to another account.';
+  }
+  if (code === 'auth/provider-already-linked') {
+    return 'Email & password sign-in is already enabled on this account.';
   }
   if (code === 'auth/network-request-failed') {
     return 'No internet connection. Switch to Offline Local Mode to continue working.';
@@ -163,10 +184,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const snap = await getDoc(ref);
       if (snap.exists() && !override) {
         const d = snap.data();
+        const authEmail = (user.email || '').trim();
+        const storedEmail = String(d.email || '').trim();
+        const resolvedEmail = authEmail || storedEmail;
         const loaded: UserProfile = {
           ownerId: user.uid,
           fullName: String(d.fullName || user.displayName || 'Dispatcher'),
-          email: String(d.email || user.email || ''),
+          email: resolvedEmail,
           phone: String(d.phone || ''),
           company: String(d.company || 'Zain Al Nojoom Transport'),
           branch: String(d.branch || ''),
@@ -175,6 +199,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : 'Dispatcher') as UserRole,
           autoSave: typeof d.autoSave === 'boolean' ? d.autoSave : true,
         };
+        if (authEmail && storedEmail.toLowerCase() !== authEmail.toLowerCase()) {
+          updateOfflineMirrorEmail(user.uid, authEmail);
+          void setDoc(
+            ref,
+            { email: authEmail.slice(0, 160), updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => {});
+        }
         setProfile(loaded);
         updateLocalProfile(user.uid, loaded);
         return loaded;
@@ -223,13 +255,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!active) return;
         if (user) {
           setActiveLocalSessionId(null);
-          const provider = user.providerData[0]?.providerId === 'google.com' ? 'google' : 'password';
+          const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+          const provider = hasPassword
+            ? 'password'
+            : user.providerData[0]?.providerId === 'google.com'
+              ? 'google'
+              : 'password';
           setSession({
             mode: 'cloud',
             uid: user.uid,
             email: user.email || '',
             emailVerified: user.emailVerified,
             provider,
+            hasPassword,
           });
           try {
             await loadOrCreateCloudProfile(user);
@@ -250,6 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 username: acc.username,
                 emailVerified: true,
                 provider: 'local',
+                hasPassword: true,
               });
               setProfile(acc.profile);
               setAuthReady(true);
@@ -486,11 +525,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const user = auth.currentUser;
       if (!user) throw new Error('Cloud session expired. Please sign in again.');
-      if (session.provider === 'google') {
-        throw new Error('Google Sign-In accounts manage their password in Google Account settings.');
+      const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+      if (!hasPassword) {
+        throw new Error('Enable Email & Password login above first so you can change your password right here.');
+      }
+      if (!currentPassword) {
+        throw new Error('Please enter your current password.');
       }
       try {
-        if (currentPassword && user.email) {
+        if (user.email) {
           const cred = EmailAuthProvider.credential(user.email, currentPassword);
           await reauthenticateWithCredential(user, cred);
         }
@@ -504,17 +547,96 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (code === 'auth/requires-recent-login') {
           throw new Error('For security, please sign out and sign back in before changing your password.');
         }
+        if (code === 'auth/operation-not-allowed') {
+          throw new Error(
+            'Email & Password sign-in is disabled in your Firebase project. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password.'
+          );
+        }
         throw new Error(cleanFirestoreError(err));
       }
     },
     [session]
   );
 
+  const linkEmailPassword = useCallback(
+    async (email: string, password: string) => {
+      if (!session || session.mode !== 'cloud') {
+        throw new Error('Sign in online to attach an email and password.');
+      }
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        throw new Error('Please enter a valid email address.');
+      }
+      if (password.length < 6) {
+        throw new Error('Password must be at least 6 characters.');
+      }
+      const user = auth.currentUser;
+      if (!user) throw new Error('Cloud session expired. Please sign in again.');
+
+      const cred = EmailAuthProvider.credential(cleanEmail, password);
+      try {
+        await linkWithCredential(user, cred);
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/requires-recent-login') {
+          try {
+            const googleProvider = new GoogleAuthProvider();
+            googleProvider.setCustomParameters({ prompt: 'select_account' });
+            await reauthenticateWithPopup(user, googleProvider);
+            await linkWithCredential(user, cred);
+          } catch (retryErr) {
+            throw new Error(cleanFirestoreError(retryErr));
+          }
+        } else if (code === 'auth/operation-not-allowed') {
+          throw new Error(
+            'Email & Password sign-in is not enabled yet. Turn it on in Firebase Console → Authentication → Sign-in method → Email/Password, then try again.'
+          );
+        } else {
+          throw new Error(cleanFirestoreError(err));
+        }
+      }
+
+      const syncedEmail = user.email || cleanEmail;
+      const nextProfile: UserProfile = {
+        ...(profile || defaultProfile(user.uid, syncedEmail, user.displayName || '')),
+        ownerId: user.uid,
+        email: syncedEmail,
+      };
+      await upsertOfflineMirrorForCloudAccount({
+        uid: user.uid,
+        email: syncedEmail,
+        password,
+        profile: nextProfile,
+      });
+      setSession({
+        mode: 'cloud',
+        uid: user.uid,
+        email: syncedEmail,
+        emailVerified: user.emailVerified,
+        provider: 'password',
+        hasPassword: true,
+      });
+      setProfile(nextProfile);
+    },
+    [profile, session]
+  );
+
   const changeLoginDetails = useCallback(
-    async (input: { email: string; username?: string }) => {
+    async (input: { email: string; username?: string; currentPassword?: string }) => {
       if (!session) throw new Error('Not signed in.');
+      const cleanEmail = input.email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        throw new Error('Please enter a valid email address.');
+      }
+
       if (session.mode === 'local') {
-        const updated = changeLocalCredentials(session.uid, input);
+        if (!session.uid.startsWith('loc_')) {
+          throw new Error('Connect to the internet to change your cloud email so it updates across all devices.');
+        }
+        const updated = changeLocalCredentials(session.uid, {
+          email: cleanEmail,
+          username: input.username,
+        });
         setSession((prev) =>
           prev
             ? {
@@ -525,11 +647,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : null
         );
         setProfile(updated.profile);
-        return;
+        return { message: 'Login ID and email updated.' };
       }
-      throw new Error(
-        'Cloud email changes must be verified in your Google/Cloud account. Switch to an offline account to freely edit Login ID and email.'
-      );
+
+      const user = auth.currentUser;
+      if (!user) throw new Error('Cloud session expired. Please sign in again.');
+      const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+      if (!hasPassword) {
+        throw new Error('Enable Email & Password login below first to set a changeable email and password.');
+      }
+      if ((user.email || '').trim().toLowerCase() === cleanEmail) {
+        throw new Error('Please enter a different email address than your current one.');
+      }
+      if (!input.currentPassword) {
+        throw new Error('Enter your current password to confirm the email change.');
+      }
+
+      try {
+        if (user.email) {
+          const cred = EmailAuthProvider.credential(user.email, input.currentPassword);
+          await reauthenticateWithCredential(user, cred);
+        }
+        await verifyBeforeUpdateEmail(user, cleanEmail);
+        return {
+          message: `Verification link sent to ${cleanEmail}. Open that email and click the link to finish changing your login email.`,
+          verificationSent: true,
+        };
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+          throw new Error('Current password is incorrect.');
+        }
+        if (code === 'auth/operation-not-allowed') {
+          throw new Error(
+            'Email & Password sign-in is disabled in your Firebase project. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password.'
+          );
+        }
+        throw new Error(cleanFirestoreError(err));
+      }
     },
     [session]
   );
@@ -579,6 +734,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveProfile,
         changePassword,
         changeLoginDetails,
+        linkEmailPassword,
         signOut,
         switchToLocalMode,
       }}

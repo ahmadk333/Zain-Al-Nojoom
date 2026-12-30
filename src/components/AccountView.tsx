@@ -3,6 +3,8 @@ import {
   Check,
   Cloud,
   Download,
+  Eye,
+  EyeOff,
   FileCode2,
   HardDrive,
   ImagePlus,
@@ -67,6 +69,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
     saveProfile,
     changePassword,
     changeLoginDetails,
+    linkEmailPassword,
   } = useAuth();
   const {
     data,
@@ -153,6 +156,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   // Editable login ID / email (explicit submit to avoid partial duplicate errors while typing)
   const [credEmail, setCredEmail] = useState(session?.email || '');
   const [credUsername, setCredUsername] = useState(session?.username || profile?.username || '');
+  const [credPassword, setCredPassword] = useState('');
   const [credBusy, setCredBusy] = useState(false);
   const [credMsg, setCredMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
 
@@ -160,8 +164,16 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [curPassword, setCurPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
+
+  // Enable email & password on Google-only cloud accounts
+  const [linkEmail, setLinkEmail] = useState(session?.email || '');
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkConfirm, setLinkConfirm] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMsg, setLinkMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
 
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -170,6 +182,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   useEffect(() => {
     setCredEmail(session?.email || '');
     setCredUsername(session?.username || profile?.username || '');
+    setLinkEmail(session?.email || '');
   }, [session?.email, session?.username, profile?.username]);
 
   // Sync profile edits automatically
@@ -235,9 +248,14 @@ export const AccountView: React.FC<AccountViewProps> = ({
     setCredMsg(null);
     setCredBusy(true);
     try {
-      await changeLoginDetails({ email: credEmail, username: credUsername });
-      setCredMsg({ kind: 'ok', text: 'Login ID and email updated.' });
-      showToast('Login ID updated.');
+      const result = await changeLoginDetails({
+        email: credEmail,
+        username: credUsername,
+        currentPassword: credPassword,
+      });
+      setCredPassword('');
+      setCredMsg({ kind: 'ok', text: result.message });
+      showToast(result.verificationSent ? 'Email verification link sent.' : 'Login ID and email updated.');
     } catch (err) {
       setCredMsg({
         kind: 'bad',
@@ -245,6 +263,37 @@ export const AccountView: React.FC<AccountViewProps> = ({
       });
     } finally {
       setCredBusy(false);
+    }
+  };
+
+  const handleLinkEmailPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLinkMsg(null);
+    if (linkPassword.length < 6) {
+      setLinkMsg({ kind: 'bad', text: 'Password must be at least 6 characters.' });
+      return;
+    }
+    if (linkPassword !== linkConfirm) {
+      setLinkMsg({ kind: 'bad', text: 'Passwords do not match.' });
+      return;
+    }
+    setLinkBusy(true);
+    try {
+      await linkEmailPassword(linkEmail, linkPassword);
+      setLinkPassword('');
+      setLinkConfirm('');
+      setLinkMsg({
+        kind: 'ok',
+        text: 'Email & password login enabled! You can now change both your email and password right here.',
+      });
+      showToast('Email & password login enabled.');
+    } catch (err) {
+      setLinkMsg({
+        kind: 'bad',
+        text: err instanceof Error ? err.message : 'Could not enable email & password login.',
+      });
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -353,6 +402,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
   };
 
   const isLocal = session?.mode === 'local';
+  const isOfflineCloudMirror = isLocal && !!session && !session.uid.startsWith('loc_');
+  const isGoogleOnly = session?.mode === 'cloud' && !session.hasPassword;
+  const canChangeEmailAndPassword = !isOfflineCloudMirror && !isGoogleOnly;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -683,49 +735,148 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* 3. Login ID & Password */}
       <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-6">
-        <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
-          <KeyRound size={18} className="text-[var(--accent)]" />
-          <h3 className="font-display text-xl font-semibold uppercase tracking-wide">
-            Login ID & Security
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+          <div className="flex items-center gap-2">
+            <KeyRound size={18} className="text-[var(--accent)]" />
+            <h3 className="font-display text-xl font-semibold uppercase tracking-wide">
+              Login ID &amp; Security
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPasswords((p) => !p)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-2.5 py-1 text-xs font-medium text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            {showPasswords ? <EyeOff size={13} /> : <Eye size={13} />}
+            {showPasswords ? 'Hide passwords' : 'Show passwords'}
+          </button>
         </div>
 
-        {/* Login ID / Email form */}
-        <form onSubmit={handleCredentialsSubmit} className="space-y-3">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <label className="block">
-              <span className="text-xs font-semibold">
-                Login ID / Username <span className="font-normal text-[var(--ink-2)]">optional</span>
-              </span>
-              <input
-                value={credUsername}
-                disabled={!isLocal}
-                onChange={(e) => setCredUsername(e.target.value)}
-                placeholder="e.g. admin or manager01"
-                className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none disabled:bg-[var(--surface-2)] disabled:text-[var(--ink-2)]"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold">Email / Login email</span>
-              <input
-                type="email"
-                required
-                disabled={!isLocal}
-                value={credEmail}
-                onChange={(e) => setCredEmail(e.target.value)}
-                className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none disabled:bg-[var(--surface-2)] disabled:text-[var(--ink-2)]"
-              />
-            </label>
+        {isOfflineCloudMirror ? (
+          <div className="rounded-md border border-[var(--line)] bg-[var(--surface-2)]/50 p-4 text-xs text-[var(--ink-2)] leading-relaxed">
+            Signed in offline using your cloud ID (<strong>{session?.email}</strong>). Connect to the internet to change your login email or password so it updates across all devices.
           </div>
-          {isLocal ? (
-            <div className="space-y-2.5">
+        ) : isGoogleOnly ? (
+          <form onSubmit={handleLinkEmailPassword} className="space-y-4">
+            <div>
+              <h4 className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-[var(--ink)]">
+                Set Up Changeable Email &amp; Password
+              </h4>
+              <p className="mt-1 text-xs text-[var(--ink-2)] leading-relaxed">
+                You are currently signed in with Google (<strong>{session?.email}</strong>). Set an app password once below to unlock changing both your <strong>login email</strong> and <strong>password</strong> directly inside the software (Google Sign-In keeps working too).
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3.5">
+              <label className="block">
+                <span className="text-xs font-semibold">Login email</span>
+                <input
+                  type="email"
+                  required
+                  value={linkEmail}
+                  onChange={(e) => setLinkEmail(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold">Create password</span>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={linkPassword}
+                  onChange={(e) => setLinkPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-semibold">Confirm password</span>
+                <input
+                  type={showPasswords ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={linkConfirm}
+                  onChange={(e) => setLinkConfirm(e.target.value)}
+                  placeholder="Repeat password"
+                  className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={linkBusy}
+                className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer disabled:opacity-50"
+              >
+                {linkBusy ? 'Enabling…' : 'Enable Email & Password'}
+              </button>
+              {linkMsg && (
+                <span
+                  className={`text-xs font-medium ${
+                    linkMsg.kind === 'ok' ? 'text-[var(--ok)]' : 'text-[var(--bad)]'
+                  }`}
+                >
+                  {linkMsg.text}
+                </span>
+              )}
+            </div>
+          </form>
+        ) : (
+          <>
+            {/* Change Email / Login ID form */}
+            <form onSubmit={handleCredentialsSubmit} className="space-y-3">
+              <h4 className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
+                {isLocal ? 'Change Login ID & Email' : 'Change Login Email'}
+              </h4>
+              <div className="grid sm:grid-cols-2 gap-3.5">
+                {isLocal && (
+                  <label className="block">
+                    <span className="text-xs font-semibold">
+                      Login ID / Username <span className="font-normal text-[var(--ink-2)]">optional</span>
+                    </span>
+                    <input
+                      value={credUsername}
+                      onChange={(e) => setCredUsername(e.target.value)}
+                      placeholder="e.g. admin or manager01"
+                      className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-semibold">Email / Login email</span>
+                  <input
+                    type="email"
+                    required
+                    value={credEmail}
+                    onChange={(e) => setCredEmail(e.target.value)}
+                    placeholder="new@company.com"
+                    className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </label>
+                {!isLocal && (
+                  <label className="block">
+                    <span className="text-xs font-semibold">Current password (to confirm)</span>
+                    <input
+                      type={showPasswords ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={credPassword}
+                      onChange={(e) => setCredPassword(e.target.value)}
+                      placeholder="Enter current password"
+                      className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </label>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  disabled={credBusy}
-                  className="rounded-md border border-[var(--line)] px-4 py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer disabled:opacity-50"
+                  disabled={credBusy || !canChangeEmailAndPassword}
+                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold hover:bg-[var(--surface-2)] cursor-pointer disabled:opacity-50"
                 >
-                  {credBusy ? 'Updating…' : 'Update Login ID & Email'}
+                  {credBusy ? 'Updating…' : isLocal ? 'Update Login ID & Email' : 'Change Email'}
                 </button>
                 {credMsg && (
                   <span
@@ -738,34 +889,22 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 )}
               </div>
               <p className="text-xs text-[var(--ink-2)]">
-                {session && !session.uid.startsWith('loc_')
-                  ? 'Currently unlocked offline using your cloud ID. Any changes you make will automatically sync to all devices once internet returns.'
-                  : 'Created while offline on this device. When internet is available, sign in with Google or an online ID and use "Sync local records to cloud" below to share across all devices.'}
+                {isLocal
+                  ? 'Offline account stored on this device. Email and Login ID update immediately.'
+                  : 'For security, a verification link is sent to your new email address. Click that link to finish switching your login email across all devices.'}
               </p>
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--ink-2)]">
-              Signed in with <strong>{session?.email}</strong>. This single ID works both <strong>online</strong> (syncs across any phone or computer) and <strong>offline</strong> on this device — offline edits sync automatically when reconnected.
-            </p>
-          )}
-        </form>
+            </form>
 
-        {/* Password change form */}
-        <form onSubmit={handlePasswordSubmit} className="border-t border-[var(--line)] pt-5 space-y-3">
-          <h4 className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
-            Change Password
-          </h4>
-          {session?.provider === 'google' ? (
-            <p className="text-xs text-[var(--ink-2)]">
-              Your account uses Google Sign-In. Change your password directly in your Google Account security settings.
-            </p>
-          ) : (
-            <>
+            {/* Change Password form */}
+            <form onSubmit={handlePasswordSubmit} className="border-t border-[var(--line)] pt-5 space-y-3">
+              <h4 className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
+                Change Password
+              </h4>
               <div className="grid sm:grid-cols-3 gap-3.5">
                 <label className="block">
                   <span className="text-xs font-semibold">Current password</span>
                   <input
-                    type="password"
+                    type={showPasswords ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
                     value={curPassword}
@@ -777,7 +916,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 <label className="block">
                   <span className="text-xs font-semibold">New password</span>
                   <input
-                    type="password"
+                    type={showPasswords ? 'text' : 'password'}
                     required
                     minLength={6}
                     autoComplete="new-password"
@@ -790,7 +929,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 <label className="block">
                   <span className="text-xs font-semibold">Confirm new password</span>
                   <input
-                    type="password"
+                    type={showPasswords ? 'text' : 'password'}
                     required
                     minLength={6}
                     autoComplete="new-password"
@@ -804,7 +943,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  disabled={pwBusy}
+                  disabled={pwBusy || !canChangeEmailAndPassword}
                   className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer disabled:opacity-50"
                 >
                   {pwBusy ? 'Updating…' : 'Change password'}
@@ -819,9 +958,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   </span>
                 )}
               </div>
-            </>
-          )}
-        </form>
+            </form>
+          </>
+        )}
       </section>
 
       {/* 4. Preferences */}
