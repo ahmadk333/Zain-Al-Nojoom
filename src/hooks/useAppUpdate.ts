@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRegisterSW } from 'virtual:pwa-register/react';
+import { registerSW } from 'virtual:pwa-register';
 import { DesktopAppInfo, DesktopUpdateMeta } from '../types';
 
 export type UpdateCheckStatus =
@@ -13,11 +13,41 @@ export type UpdateCheckStatus =
 
 const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
+/**
+ * Unregisters service workers and clears Workbox asset caches without ever
+ * touching localStorage, sessionStorage, IndexedDB, cookies, or user login/data.
+ */
+async function clearAssetCachesAndSW(unregisterSW: boolean): Promise<void> {
+  if (unregisterSW && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((reg) => reg.unregister().catch(() => false)));
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const keys = await window.caches.keys();
+      await Promise.all(
+        keys
+          .filter((name) => name !== 'google-fonts-cache' && name !== 'gstatic-fonts-cache')
+          .map((name) => window.caches.delete(name).catch(() => false))
+      );
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function useAppUpdate() {
   const desktop = typeof window !== 'undefined' ? window.zainDesktop : undefined;
   const isDesktop = Boolean(desktop?.isDesktop);
 
   const regRef = useRef<ServiceWorkerRegistration | null>(null);
+  const updateSWRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
+  const [needRefresh, setNeedRefresh] = useState(false);
+  const [offlineReady, setOfflineReady] = useState(false);
   const [checkStatus, setCheckStatus] = useState<UpdateCheckStatus>('idle');
   const [dismissed, setDismissed] = useState(false);
 
@@ -28,23 +58,37 @@ export function useAppUpdate() {
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [updateError, setUpdateError] = useState<string>('');
 
-  const {
-    needRefresh: [needRefresh, setNeedRefresh],
-    offlineReady: [offlineReady, setOfflineReady],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisteredSW(_swUrl, registration) {
-      regRef.current = registration || null;
-      if (registration && !isDesktop && navigator.onLine) {
-        void registration.update().catch(() => {});
-      }
-    },
-    onRegisterError(err) {
-      if (!isDesktop) {
+  // On Desktop (Electron), files are already served locally from disk.
+  // Never run a service worker there — and actively remove any old SW/cache left by earlier builds.
+  useEffect(() => {
+    if (isDesktop) {
+      void clearAssetCachesAndSW(true);
+      return;
+    }
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+
+    const updateSW = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        setNeedRefresh(true);
+      },
+      onOfflineReady() {
+        setOfflineReady(true);
+      },
+      onRegisteredSW(_swUrl, registration) {
+        regRef.current = registration || null;
+        if (registration && navigator.onLine) {
+          void registration.update().catch(() => {});
+        }
+      },
+      onRegisterError(err) {
         console.warn('Service worker registration error:', err);
-      }
-    },
-  });
+      },
+    });
+    updateSWRef.current = updateSW;
+  }, [isDesktop]);
 
   // Subscribe to Electron live-update notifications from GitHub Releases
   useEffect(() => {
@@ -193,19 +237,86 @@ export function useAppUpdate() {
     if (desktop) {
       setCheckStatus('downloading');
       setDownloadProgress(0);
-      const res = await desktop.applyUpdate();
-      if (!res.ok) {
-        setUpdateError(res.message || 'Could not apply update.');
+      // Clear any stale Service Worker / Workbox asset caches BEFORE Electron swaps live-dist/
+      // so even older installed desktop .exe builds immediately load the new bundle with zero restart.
+      await clearAssetCachesAndSW(true);
+      try {
+        const res = await desktop.applyUpdate();
+        if (!res.ok) {
+          setUpdateError(res.message || 'Could not apply update.');
+          setCheckStatus('error');
+          return;
+        }
+        setCheckStatus('applying');
+        setDownloadProgress(100);
+        // Safety fallback reload in case an older desktop shell didn't force-reload the active page
+        window.setTimeout(() => {
+          window.location.reload();
+        }, 800);
+      } catch (err) {
+        setUpdateError(err instanceof Error ? err.message : 'Could not apply update.');
         setCheckStatus('error');
       }
       return;
     }
-    try {
-      await updateServiceWorker(true);
-    } catch {
+
+    setCheckStatus('applying');
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
       window.location.reload();
+    };
+
+    const hasSW = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+    if (hasSW) {
+      navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
     }
-  }, [desktop, updateServiceWorker]);
+
+    // Safety fallback so clicking Update now always loads the new version in the same window
+    const fallbackTimer = window.setTimeout(() => {
+      void clearAssetCachesAndSW(false).finally(reloadOnce);
+    }, 2500);
+
+    try {
+      const reg =
+        regRef.current ||
+        (hasSW ? await navigator.serviceWorker.getRegistration().catch(() => null) : null);
+
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        if (updateSWRef.current) {
+          await updateSWRef.current(true);
+        }
+        return;
+      }
+
+      if (reg?.installing) {
+        const worker = reg.installing;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed') {
+            worker.postMessage({ type: 'SKIP_WAITING' });
+            if (updateSWRef.current) {
+              void updateSWRef.current(true);
+            }
+          }
+        });
+        return;
+      }
+
+      if (updateSWRef.current) {
+        await updateSWRef.current(true);
+      } else {
+        window.clearTimeout(fallbackTimer);
+        await clearAssetCachesAndSW(false);
+        reloadOnce();
+      }
+    } catch {
+      window.clearTimeout(fallbackTimer);
+      await clearAssetCachesAndSW(false);
+      reloadOnce();
+    }
+  }, [desktop]);
 
   const dismissUpdate = useCallback(() => {
     setDismissed(true);
@@ -213,7 +324,7 @@ export function useAppUpdate() {
 
   const dismissOfflineReady = useCallback(() => {
     setOfflineReady(false);
-  }, [setOfflineReady]);
+  }, []);
 
   const updateAvailable = isDesktop ? desktopAvailable : needRefresh;
   const isBusyUpdating = checkStatus === 'downloading' || checkStatus === 'applying';

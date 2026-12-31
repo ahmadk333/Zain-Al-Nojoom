@@ -17,6 +17,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
+        injectRegister: false,
         includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'driver-manifest.webmanifest'],
         manifest: {
           id: basePath,
@@ -83,6 +84,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: asset('index.html'),

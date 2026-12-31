@@ -361,6 +361,23 @@ async function checkForUpdatesInternal(silent = false) {
   }
 }
 
+async function clearWebAssetCaches() {
+  // Clear ONLY Service Worker registrations, Cache Storage, and HTTP asset cache.
+  // Never touches localStorage, sessionStorage, IndexedDB, cookies, or user login/data.
+  try {
+    await session.defaultSession.clearStorageData({
+      storages: ['serviceworkers', 'cachestorage'],
+    });
+  } catch {
+    // ignore
+  }
+  try {
+    await session.defaultSession.clearCache();
+  } catch {
+    // ignore
+  }
+}
+
 async function applyUpdateInternal() {
   if (isApplyingUpdate) return { ok: false, message: 'Update is already in progress.' };
   const feeds = getFeedUrls();
@@ -422,12 +439,22 @@ async function applyUpdateInternal() {
 
     latestRemoteUpdate = null;
 
-    // Clear ONLY HTTP asset cache (never touches localStorage / IndexedDB / user data)
-    await session.defaultSession.clearCache().catch(() => {});
+    await clearWebAssetCaches();
 
     isApplyingUpdate = false;
     if (mainWindow && !mainWindow.isDestroyed() && localUrlGlobal) {
-      await mainWindow.loadURL(localUrlGlobal);
+      const currentUrl = mainWindow.webContents.getURL() || '';
+      mainWindow.webContents.once('did-finish-load', () => {
+        sendUpdateStatus({ status: 'up-to-date' });
+      });
+      if (currentUrl.startsWith(localUrlGlobal)) {
+        // Same-origin cache-bypassing reload keeps sessionStorage (active login) intact
+        mainWindow.webContents.reloadIgnoringCache();
+      } else {
+        await mainWindow.loadURL(localUrlGlobal, {
+          extraHeaders: 'pragma: no-cache\nCache-Control: no-cache, no-store, must-revalidate\n',
+        });
+      }
     }
     return { ok: true };
   } catch (err) {
@@ -476,11 +503,23 @@ function createStaticServer() {
       }
 
       const ext = path.extname(filePath).toLowerCase();
+      const baseName = path.basename(filePath).toLowerCase();
+      const normalizedRel = path.relative(safeRoot, filePath).replace(/\\/g, '/').toLowerCase();
+      const isHashedAsset = normalizedRel.startsWith('assets/');
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      const noCache = ext === '.html' || path.basename(filePath) === 'version.json';
+      const noCache =
+        !isHashedAsset ||
+        ext === '.html' ||
+        ext === '.webmanifest' ||
+        baseName === 'version.json' ||
+        baseName === 'sw.js' ||
+        baseName === 'registersw.js' ||
+        baseName.startsWith('workbox-');
       res.writeHead(200, {
         'Content-Type': contentType,
-        'Cache-Control': noCache ? 'no-cache, no-store, must-revalidate' : 'public, max-age=31536000, immutable',
+        'Cache-Control': noCache
+          ? 'no-cache, no-store, must-revalidate'
+          : 'public, max-age=31536000, immutable',
       });
       fs.createReadStream(filePath).pipe(res);
     });
@@ -559,10 +598,12 @@ async function createWindow() {
   });
 
   if (remoteUrl) {
-    mainWindow.loadURL(remoteUrl).catch(() => {
+    mainWindow.loadURL(remoteUrl).catch(async () => {
+      await clearWebAssetCaches();
       void mainWindow.loadURL(localUrl);
     });
   } else {
+    await clearWebAssetCaches();
     await mainWindow.loadURL(localUrl);
   }
 
