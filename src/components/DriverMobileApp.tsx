@@ -8,6 +8,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import {
   ArrowLeft,
   Camera,
@@ -17,11 +18,14 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Fuel,
   Gauge,
   History,
   ImagePlus,
+  KeyRound,
   Loader2,
   LogOut,
   MapPin,
@@ -38,6 +42,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   buildDriverAppUrl,
+  buildDriverAuthEmail,
   copyTextSafe,
   detectInAppBrowser,
   DRIVER_UPLOAD_CATEGORIES,
@@ -45,13 +50,20 @@ import {
   loadLocalDriverSubmissions,
   loadLocalPortal,
   loadSavedDriverProfile,
+  normalizeDriverLoginId,
   normalizePortalCode,
   readDriverAttachment,
   saveLocalDriverSubmissions,
   saveSavedDriverProfile,
   setDriverDeviceMode,
 } from '../lib/driverPortal';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  authPersistenceReady,
+  db,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
 import { fmtFullDateTime, monthKeyFromTs, newId } from '../lib/fleet';
 import {
   DriverPortalConfig,
@@ -62,6 +74,7 @@ import { Logo } from './Logo';
 
 interface DriverMobileAppProps {
   initialCode?: string;
+  isOfficePreview?: boolean;
   onExitDriverMode?: () => void;
 }
 
@@ -77,9 +90,10 @@ const CAT_ICON: Record<DriverUploadCategory, React.FC<{ size?: number; className
 
 export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   initialCode = '',
+  isOfficePreview = false,
   onExitDriverMode,
 }) => {
-  const { session, authReady, branding, signInWithGoogle, loginWithEmail, signOut } = useAuth();
+  const { session, authReady, branding, signInWithGoogle, signOut } = useAuth();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const savedProfile = useRef(loadSavedDriverProfile());
   const isInAppBrowser = useRef(detectInAppBrowser());
@@ -98,14 +112,16 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
   // Mobile auth state
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [showEmailLogin, setShowEmailLogin] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
-  // Mark this device as a driver mobile app & swap manifest so installing adds "Zain Driver"
+  // Mark real driver devices & swap manifest so installing adds "Zain Driver"
   useEffect(() => {
-    setDriverDeviceMode(true);
+    if (!isOfficePreview) {
+      setDriverDeviceMode(true);
+    }
     const prevTitle = document.title;
     document.title = `${branding.appName || 'Zain Al Nojoom'} Driver — Upload App`;
     const baseUrl = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
@@ -124,7 +140,7 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
       if (manifestLink) manifestLink.setAttribute('href', prevHref);
       if (appleTitle && prevAppleTitle) appleTitle.setAttribute('content', prevAppleTitle);
     };
-  }, [branding.appName]);
+  }, [branding.appName, isOfficePreview]);
 
   const handleInstallClick = async () => {
     if (isInstallable) {
@@ -170,41 +186,39 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
 
   const isLocalMode = session?.mode === 'local';
 
-  // Verify portal code whenever signed in and code changes
+  // Verify portal code whenever signed in and code changes; returns the verified config immediately
   const verifyPortal = useCallback(
-    async (rawCode: string) => {
+    async (rawCode: string): Promise<DriverPortalConfig | null> => {
       const code = normalizePortalCode(rawCode);
       setPortalCode(code);
       setPortalError('');
       if (!code || code.length < 4) {
         setPortalInfo(null);
         setPortalState('idle');
-        return;
+        return null;
       }
-      if (!session) return;
+      if (!session) return null;
 
       setPortalState('checking');
       if (session.mode === 'local') {
         const localCfg = loadLocalPortal(session.uid);
-        if (localCfg && localCfg.portalCode === code && localCfg.active) {
-          setPortalInfo(localCfg);
-          setPortalState('valid');
-        } else if (localCfg && localCfg.active) {
-          setPortalInfo(localCfg);
+        let resolved: DriverPortalConfig;
+        if (localCfg && localCfg.active) {
+          resolved = localCfg;
           setPortalCode(localCfg.portalCode);
-          setPortalState('valid');
         } else {
-          setPortalInfo({
+          resolved = {
             portalCode: code,
             ownerId: session.uid,
             companyName: branding.appName || 'Zain Al Nojoom',
             active: true,
             createdAt: Date.now(),
             updatedAt: Date.now(),
-          });
-          setPortalState('valid');
+          };
         }
-        return;
+        setPortalInfo(resolved);
+        setPortalState('valid');
+        return resolved;
       }
 
       try {
@@ -213,14 +227,14 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           setPortalInfo(null);
           setPortalState('invalid');
           setPortalError('Company code not found. Ask your office manager for the active driver code.');
-          return;
+          return null;
         }
         const cfg = snap.data() as DriverPortalConfig;
         if (!cfg.active) {
           setPortalInfo(null);
           setPortalState('invalid');
           setPortalError('This driver code has been turned off by the office. Ask for the new code.');
-          return;
+          return null;
         }
         setPortalInfo(cfg);
         setPortalState('valid');
@@ -229,6 +243,7 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           truckPlate,
           portalCode: cfg.portalCode,
         });
+        return cfg;
       } catch (err) {
         setPortalInfo(null);
         setPortalState('invalid');
@@ -237,26 +252,30 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
             ? 'You are offline. Reconnect to verify your company code.'
             : 'Could not verify company code right now. Please try again.'
         );
+        return null;
       }
     },
     [branding.appName, driverName, session, truckPlate]
   );
 
-  // Sync portalCode if opened with a new initialCode prop
+  // Sync portalCode only when initialCode prop itself changes (never overwrite manual typing)
   useEffect(() => {
     const clean = normalizePortalCode(initialCode);
-    if (clean && clean !== portalCode) {
+    if (clean) {
       setPortalCode(clean);
       setPortalState('idle');
       setPortalError('');
     }
-  }, [initialCode, portalCode]);
+  }, [initialCode]);
 
+  // Debounced auto-verify after signing in
   useEffect(() => {
     if (!authReady || !session) return;
-    if (portalCode && portalCode.length >= 4 && portalState === 'idle') {
+    if (!portalCode || portalCode.length < 4 || portalState !== 'idle') return;
+    const t = window.setTimeout(() => {
       void verifyPortal(portalCode);
-    }
+    }, 350);
+    return () => window.clearTimeout(t);
   }, [authReady, portalCode, portalState, session, verifyPortal]);
 
   const handleGoogleSignIn = async () => {
@@ -275,14 +294,57 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     }
   };
 
-  const handleEmailSignIn = async (e: React.FormEvent) => {
+  const handleDriverLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    const rawId = loginId.trim();
+    const cleanCode = normalizePortalCode(portalCode);
+    if (!rawId) {
+      setAuthError('Please enter your Driver ID.');
+      return;
+    }
+    if (!loginPassword) {
+      setAuthError('Please enter your password.');
+      return;
+    }
+    const isEmail = rawId.includes('@');
+    if (!isEmail && cleanCode.length < 4) {
+      setAuthError('Please enter the Company Code sent by your office (e.g. ZN-XXXX).');
+      return;
+    }
+    const authEmail = isEmail
+      ? normalizeDriverLoginId(rawId)
+      : buildDriverAuthEmail(rawId, cleanCode);
+    if (!authEmail) {
+      setAuthError('Please enter a valid Driver ID and Company Code.');
+      return;
+    }
     setAuthLoading(true);
     try {
-      await loginWithEmail(loginEmail, loginPassword, 'cloud');
+      if (cleanCode.length >= 4) {
+        saveSavedDriverProfile({
+          driverName,
+          truckPlate,
+          portalCode: cleanCode,
+        });
+      }
+      await authPersistenceReady;
+      await signInWithEmailAndPassword(auth, authEmail, loginPassword);
+      setLoginPassword('');
+      setPortalState('idle');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Invalid email or password.');
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setAuthError('Wrong Driver ID, Company Code, or password. Check with your office manager.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError('Driver ID & password login is not enabled in Firebase yet. Ask your office manager to enable Email/Password in Firebase Console.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('No internet connection. Check your mobile data or Wi-Fi and try again.');
+      } else if (code === 'auth/too-many-requests') {
+        setAuthError('Too many attempts. Please wait a minute and try again.');
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Could not sign in. Please try again.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -375,18 +437,35 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     setSubmitError('');
     setSubmitSuccess('');
 
-    if (!session || !portalInfo || portalState !== 'valid') {
-      setSubmitError('Please enter and verify your company driver code first.');
+    if (!session) {
+      setSubmitError('Please sign in with your Driver ID and password first.');
       return;
     }
+
     const cleanDriver = driverName.trim();
     if (!cleanDriver) {
-      setSubmitError('Please enter your name.');
+      setSubmitError('Please enter your name before submitting.');
       return;
     }
+
     if (!attachment && !locationText.trim() && lat === null && !dieselAmount.trim() && !odometerKm.trim() && !notes.trim()) {
-      setSubmitError('Please attach a photo/document, capture GPS location, or enter details before sending.');
+      setSubmitError('Please attach a photo/document, capture GPS location, or enter details before submitting.');
       return;
+    }
+
+    let activePortal: DriverPortalConfig | null = portalState === 'valid' ? portalInfo : null;
+    if (!activePortal) {
+      if (!portalCode || portalCode.length < 4) {
+        setSubmitError('Please enter your Company Driver Code at the top and tap Connect.');
+        return;
+      }
+      setSubmitting(true);
+      activePortal = await verifyPortal(portalCode);
+      if (!activePortal) {
+        setSubmitting(false);
+        setSubmitError('Could not connect with that Company Code. Check the code at the top and try again.');
+        return;
+      }
     }
 
     const now = Date.now();
@@ -394,8 +473,8 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     const mapUrl = lat !== null && lng !== null ? `https://maps.google.com/?q=${lat},${lng}` : '';
 
     const payload: Record<string, unknown> = {
-      ownerId: portalInfo.ownerId,
-      portalCode: portalInfo.portalCode,
+      ownerId: activePortal.ownerId,
+      portalCode: activePortal.portalCode,
       submittedByUid: session.uid,
       submittedByEmail: session.email || '',
       driverName: cleanDriver.slice(0, 120),
@@ -431,7 +510,7 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
       saveSavedDriverProfile({
         driverName: cleanDriver,
         truckPlate: truckPlate.trim().toUpperCase(),
-        portalCode: portalInfo.portalCode,
+        portalCode: activePortal.portalCode,
       });
 
       if (session.mode === 'local') {
@@ -439,15 +518,15 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           ...(payload as Omit<DriverSubmission, 'id'>),
           id: newId('drv_'),
         };
-        const cur = loadLocalDriverSubmissions(portalInfo.ownerId);
+        const cur = loadLocalDriverSubmissions(activePortal.ownerId);
         const next = [item, ...cur];
-        saveLocalDriverSubmissions(portalInfo.ownerId, next);
+        saveLocalDriverSubmissions(activePortal.ownerId, next);
         setHistory(next);
       } else {
-        await addDoc(collection(db, 'users', portalInfo.ownerId, 'driverSubmissions'), payload);
+        await addDoc(collection(db, 'users', activePortal.ownerId, 'driverSubmissions'), payload);
       }
 
-      setSubmitSuccess(`Sent to ${portalInfo.companyName} office successfully!`);
+      setSubmitSuccess(`Submitted to ${activePortal.companyName} successfully!`);
       setContainerNo('');
       setTripNo('');
       setOdometerKm('');
@@ -458,16 +537,21 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
       setLng(null);
       setNotes('');
       setAttachment(null);
-      window.setTimeout(() => setSubmitSuccess(''), 5000);
+      window.setTimeout(() => setSubmitSuccess(''), 6000);
     } catch (err) {
+      const errCode = (err as { code?: string })?.code || '';
       if (session.mode === 'cloud' && auth.currentUser) {
         try {
-          handleFirestoreError(err, OperationType.CREATE, `users/${portalInfo.ownerId}/driverSubmissions`);
+          handleFirestoreError(err, OperationType.CREATE, `users/${activePortal.ownerId}/driverSubmissions`);
         } catch {
           // formatted error logged
         }
       }
-      setSubmitError('Could not upload right now. Please check your internet connection and company code.');
+      if (errCode === 'permission-denied') {
+        setSubmitError('Upload blocked — make sure the Company Code is active and signed in with the company Driver ID.');
+      } else {
+        setSubmitError('Could not submit right now. Please check your internet connection and try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -517,13 +601,10 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
                 Install
               </button>
             )}
-            {onExitDriverMode && (
+            {isOfficePreview && onExitDriverMode && (
               <button
                 type="button"
-                onClick={() => {
-                  setDriverDeviceMode(false);
-                  onExitDriverMode();
-                }}
+                onClick={onExitDriverMode}
                 className="inline-flex items-center gap-1 rounded-md border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20 cursor-pointer"
               >
                 <ArrowLeft size={13} />
@@ -577,30 +658,98 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
           </div>
         )}
         {!session ? (
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-sm mt-6 space-y-4">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Camera size={28} />
-            </div>
-            <div>
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-sm mt-4 space-y-4">
+            <div className="text-center space-y-2">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                <KeyRound size={26} />
+              </div>
               <h1 className="font-display text-2xl font-bold uppercase tracking-wide">
-                Driver Upload Portal
+                Driver Login
               </h1>
-              <p className="mt-1.5 text-sm text-[var(--ink-2)]">
-                Send loaded container photos, diesel receipts, dashboard KM readings, GPS locations, and delivery documents straight to the office.
+              <p className="text-sm text-[var(--ink-2)]">
+                Enter the Driver ID and password given by your office to upload container photos, diesel receipts, KM readings, GPS pins, and documents.
               </p>
             </div>
-            {portalCode && (
-              <p className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs font-medium">
-                Company code ready:{' '}
-                <span className="font-mono-tab font-bold text-[var(--accent)]">{portalCode}</span>
-              </p>
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-3 text-left text-xs text-[var(--bad)]"
+              >
+                {authError}
+              </div>
             )}
+
+            <form onSubmit={(e) => void handleDriverLogin(e)} className="space-y-3 text-left">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1">
+                  Company Code
+                </label>
+                <input
+                  type="text"
+                  value={portalCode}
+                  onChange={(e) => {
+                    setPortalCode(normalizePortalCode(e.target.value));
+                    setPortalState('idle');
+                    setPortalError('');
+                  }}
+                  placeholder="e.g. ZN-RF76"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 font-mono-tab text-sm font-semibold uppercase tracking-wider focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1">
+                  Driver ID
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  placeholder="Enter Driver ID (e.g. zain-driver)"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-2)] mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] pl-3 pr-10 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] py-3 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 cursor-pointer"
+              >
+                {authLoading && <Loader2 size={16} className="animate-spin" />}
+                {authLoading ? 'Signing in…' : 'Sign In'}
+              </button>
+            </form>
 
             {isInAppBrowser.current && (
               <div className="rounded-lg border border-[var(--warn)]/40 bg-[var(--warn-soft)] p-3 text-left text-xs text-[var(--warn)] space-y-2">
-                <p className="font-semibold">Opened inside WhatsApp / app browser</p>
+                <p className="font-semibold">Tip for camera &amp; installing the app</p>
                 <p className="leading-snug">
-                  Google sign-in works best in <strong>Chrome</strong> or <strong>Safari</strong>. Copy this link and open it in your phone browser if sign-in does not pop up.
+                  You opened this inside WhatsApp. For the best camera, GPS, and home-screen install experience, open it in <strong>Chrome</strong> or <strong>Safari</strong>.
                 </p>
                 <button
                   type="button"
@@ -613,73 +762,20 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
               </div>
             )}
 
-            {authError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-3 text-left text-xs text-[var(--bad)] space-y-2"
-              >
-                <p>{authError}</p>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyMobileLink()}
-                  className="inline-flex items-center gap-1 font-semibold underline cursor-pointer"
-                >
-                  <ExternalLink size={12} />
-                  {linkCopied ? 'Copied — paste in Chrome/Safari' : 'Copy link to open in Chrome/Safari'}
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={authLoading}
-              onClick={() => void handleGoogleSignIn()}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] py-3 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 cursor-pointer"
-            >
-              {authLoading && <Loader2 size={16} className="animate-spin" />}
-              {authLoading ? 'Signing in…' : 'Sign in with Google to Start'}
-            </button>
-
-            <div className="pt-1 border-t border-[var(--line)]">
+            <div className="pt-2 border-t border-[var(--line)] text-center space-y-2">
               <button
                 type="button"
-                onClick={() => setShowEmailLogin((v) => !v)}
-                className="text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                disabled={authLoading}
+                onClick={() => void handleGoogleSignIn()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--accent)] cursor-pointer"
               >
-                {showEmailLogin ? 'Hide email sign-in' : 'Sign in with email & password instead'}
+                <ExternalLink size={12} />
+                Sign in with Google instead
               </button>
-              {showEmailLogin && (
-                <form onSubmit={(e) => void handleEmailSignIn(e)} className="mt-3 space-y-2.5 text-left">
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="Driver email address"
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
-                  />
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Password"
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={authLoading}
-                    className="w-full rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] py-2.5 text-xs font-semibold text-[var(--accent)] hover:opacity-90 disabled:opacity-60 cursor-pointer"
-                  >
-                    Sign in with Email
-                  </button>
-                </form>
-              )}
+              <p className="text-[11px] text-[var(--ink-2)]">
+                Drivers can only submit uploads—company invoices, profits, and private records remain completely hidden.
+              </p>
             </div>
-
-            <p className="text-[11px] text-[var(--ink-2)]">
-              Drivers only see their own uploads—company invoices, profits, and private records remain completely hidden.
-            </p>
           </div>
         ) : (
           <>
@@ -1022,13 +1118,28 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
                   </div>
                 </div>
 
+                {submitSuccess && (
+                  <div className="flex items-center gap-2 rounded-xl border border-[var(--ok)]/40 bg-[var(--ok-soft)] p-3 text-sm font-medium text-[var(--ok)]">
+                    <CheckCircle2 size={18} className="shrink-0" />
+                    <span>{submitSuccess}</span>
+                  </div>
+                )}
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[var(--bad)]/40 bg-[var(--bad-soft)] p-3 text-sm text-[var(--bad)]"
+                  >
+                    {submitError}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={submitting || portalState !== 'valid'}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-3.5 text-base font-semibold text-[var(--accent-ink)] shadow-sm hover:bg-[var(--accent-hover)] disabled:opacity-55 cursor-pointer"
+                  disabled={submitting || readingFile}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-3.5 text-base font-semibold text-[var(--accent-ink)] shadow-sm hover:bg-[var(--accent-hover)] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-                  {submitting ? 'Uploading to Office…' : 'Send to Office'}
+                  {submitting ? 'Submitting…' : 'Submit'}
                 </button>
               </form>
             ) : (

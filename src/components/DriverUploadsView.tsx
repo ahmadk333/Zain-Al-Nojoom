@@ -5,10 +5,13 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FilePlus2,
   Fuel,
   Gauge,
   Globe,
+  KeyRound,
   Link2,
   MapPin,
   MessageCircle,
@@ -16,6 +19,7 @@ import {
   RefreshCw,
   Search,
   Share2,
+  ShieldCheck,
   Smartphone,
   Trash2,
   WifiOff,
@@ -50,6 +54,7 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
     ensureDriverPortal,
     rotateDriverPortal,
     toggleDriverPortalActive,
+    saveDriverCredentials,
     updateDriverSubmissionStatus,
     deleteDriverSubmission,
     putRecord,
@@ -65,6 +70,14 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
   const [lightbox, setLightbox] = useState<DriverSubmission | null>(null);
   const [editingUrl, setEditingUrl] = useState(false);
   const [urlDraft, setUrlDraft] = useState(branding.driverAppUrl || '');
+  const [credOpen, setCredOpen] = useState(false);
+  const [driverIdDraft, setDriverIdDraft] = useState('');
+  const [driverPwdDraft, setDriverPwdDraft] = useState('');
+  const [driverOldPwdDraft, setDriverOldPwdDraft] = useState('');
+  const [showDriverPwd, setShowDriverPwd] = useState(false);
+  const [credSaving, setCredSaving] = useState(false);
+  const [credFeedback, setCredFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
 
   const monthChoices = useMemo(
     () => buildMonthChoices(driverSubmissions.map((s) => s.monthKey)),
@@ -135,7 +148,8 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
     const text = buildDriverWhatsAppMessage(
       branding.appName || 'Zain Al Nojoom',
       driverUrl,
-      portalConfig?.portalCode
+      portalConfig?.portalCode,
+      portalConfig?.driverLoginId
     );
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
@@ -147,12 +161,43 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
         text: buildDriverWhatsAppMessage(
           branding.appName || 'Zain Al Nojoom',
           driverUrl,
-          portalConfig?.portalCode
+          portalConfig?.portalCode,
+          portalConfig?.driverLoginId
         ),
         url: driverUrl,
       });
     } catch {
       // user cancelled or unsupported
+    }
+  };
+
+  const handleCopyDriverId = async () => {
+    if (!portalConfig?.driverLoginId) return;
+    const ok = await copyTextSafe(portalConfig.driverLoginId);
+    if (ok) {
+      setCopiedId(true);
+      showToast('Driver ID copied.');
+      window.setTimeout(() => setCopiedId(false), 1800);
+    }
+  };
+
+  const handleSaveDriverCreds = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredFeedback(null);
+    setCredSaving(true);
+    try {
+      const res = await saveDriverCredentials({
+        loginId: driverIdDraft,
+        password: driverPwdDraft,
+        currentPassword: driverOldPwdDraft || undefined,
+      });
+      setCredFeedback({ ok: res.ok, text: res.message });
+      if (res.ok) {
+        setDriverPwdDraft('');
+        setDriverOldPwdDraft('');
+      }
+    } finally {
+      setCredSaving(false);
     }
   };
 
@@ -462,6 +507,152 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
                 </div>
               </div>
             )}
+
+            {/* Shared Driver Login (ID & Password for all drivers) */}
+            <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <KeyRound size={15} className="text-[var(--accent)] shrink-0" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[var(--ink)]">
+                    Shared Driver Login (ID &amp; Password)
+                  </span>
+                  {portalConfig.driverLoginId ? (
+                    <span className="inline-flex items-center gap-1 rounded border border-[var(--ok)]/40 bg-[var(--ok-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ok)]">
+                      <ShieldCheck size={12} />
+                      Active ID: <span className="font-mono-tab">{portalConfig.driverLoginId}</span>
+                    </span>
+                  ) : (
+                    <span className="rounded border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warn)]">
+                      Not created yet
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {portalConfig.driverLoginId && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDriverId()}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium hover:bg-[var(--surface-2)] cursor-pointer"
+                    >
+                      {copiedId ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedId ? 'ID Copied' : 'Copy ID'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDriverIdDraft(portalConfig.driverLoginId || 'zain-driver');
+                      setCredFeedback(null);
+                      setCredOpen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                  >
+                    <KeyRound size={12} />
+                    {credOpen
+                      ? 'Hide'
+                      : portalConfig.driverLoginId
+                        ? 'Change ID / Password'
+                        : 'Create Driver ID & Password'}
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[var(--ink-2)] leading-snug">
+                Create one Driver ID and password here so all drivers sign in on their mobile app with the same login. Drivers can only upload photos/docs and never see office data.
+              </p>
+
+              {credOpen && (
+                <form
+                  onSubmit={(e) => void handleSaveDriverCreds(e)}
+                  className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 pt-2 border-t border-[var(--line)]"
+                >
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--ink-2)] mb-1">
+                      Driver Login ID *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={driverIdDraft}
+                      onChange={(e) => setDriverIdDraft(e.target.value)}
+                      placeholder="e.g. zain-driver"
+                      className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-tab text-xs focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--ink-2)] mb-1">
+                      {portalConfig.driverLoginId ? 'New Password (min 6) *' : 'Driver Password (min 6) *'}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showDriverPwd ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={driverPwdDraft}
+                        onChange={(e) => setDriverPwdDraft(e.target.value)}
+                        placeholder="At least 6 characters"
+                        className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] pl-2.5 pr-8 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowDriverPwd((v) => !v)}
+                        aria-label={showDriverPwd ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+                      >
+                        {showDriverPwd ? <EyeOff size={13} /> : <Eye size={13} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--ink-2)] mb-1">
+                      Current Password (only if changing same ID)
+                    </label>
+                    <input
+                      type={showDriverPwd ? 'text' : 'password'}
+                      value={driverOldPwdDraft}
+                      onChange={(e) => setDriverOldPwdDraft(e.target.value)}
+                      placeholder="Optional for new ID"
+                      className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p className="text-[11px] text-[var(--ink-2)]">
+                      One-time Firebase setup: enable <strong>Authentication → Sign-in method → Email/Password</strong>. Passwords are encrypted and never saved in plain text.
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCredOpen(false)}
+                        className="rounded-md border border-[var(--line)] px-3 py-1.5 text-xs hover:bg-[var(--surface-2)] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={credSaving}
+                        className="rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 cursor-pointer"
+                      >
+                        {credSaving ? 'Saving…' : 'Save Driver Login'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {credFeedback && (
+                    <p
+                      role="status"
+                      className={`sm:col-span-2 lg:col-span-3 rounded-md border px-2.5 py-1.5 text-xs ${
+                        credFeedback.ok
+                          ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)] text-[var(--ok)]'
+                          : 'border-[var(--bad)]/40 bg-[var(--bad-soft)] text-[var(--bad)]'
+                      }`}
+                    >
+                      {credFeedback.text}
+                    </p>
+                  )}
+                </form>
+              )}
+            </div>
           </div>
         )}
       </section>

@@ -232,11 +232,13 @@ service cloud.firestore {
     function isValidPortal(data, portalCode) {
       return portalCode is string && portalCode.size() >= 4 && portalCode.size() <= 24 && portalCode.matches('^[A-Z0-9\\-]+$')
         && data.keys().hasAll(['portalCode', 'ownerId', 'companyName', 'active', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['portalCode', 'ownerId', 'companyName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['portalCode', 'ownerId', 'companyName', 'active', 'driverLoginId', 'driverAuthUid', 'createdAt', 'updatedAt'])
         && data.portalCode == portalCode
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
         && data.active is bool
+        && optStr(data, 'driverLoginId', 60)
+        && optStr(data, 'driverAuthUid', 128)
         && data.createdAt is number && data.createdAt >= 0
         && data.updatedAt is number && data.updatedAt >= 0;
     }
@@ -278,7 +280,7 @@ service cloud.firestore {
         && isValidPortal(incoming(), portalCode)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'active', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'active', 'driverLoginId', 'driverAuthUid', 'updatedAt']);
       allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
     }
 

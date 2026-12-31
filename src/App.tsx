@@ -50,9 +50,14 @@ const MainShell: React.FC = () => {
 
   const [activeRoute, setActiveRoute] = useState<RouteKey>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [driverMode, setDriverMode] = useState<{ active: boolean; code: string }>(() =>
-    parseDriverModeFromLocation()
-  );
+  const [driverMode, setDriverMode] = useState<{
+    active: boolean;
+    code: string;
+    isOfficePreview: boolean;
+  }>(() => ({
+    ...parseDriverModeFromLocation(),
+    isOfficePreview: false,
+  }));
 
   // Modals
   const [tripModal, setTripModal] = useState<{
@@ -117,18 +122,23 @@ const MainShell: React.FC = () => {
     return (
       <DriverMobileApp
         initialCode={driverMode.code}
-        onExitDriverMode={() => {
-          setDriverMode({ active: false, code: '' });
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('mode');
-            url.searchParams.delete('code');
-            if (url.hash.includes('driver')) url.hash = '';
-            window.history.replaceState({}, '', url.toString());
-          } catch {
-            // ignore
-          }
-        }}
+        isOfficePreview={driverMode.isOfficePreview}
+        onExitDriverMode={
+          driverMode.isOfficePreview
+            ? () => {
+                setDriverMode({ active: false, code: '', isOfficePreview: false });
+                try {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('mode');
+                  url.searchParams.delete('code');
+                  if (url.hash.includes('driver')) url.hash = '';
+                  window.history.replaceState({}, '', url.toString());
+                } catch {
+                  // ignore
+                }
+              }
+            : undefined
+        }
       />
     );
   }
@@ -299,7 +309,7 @@ const MainShell: React.FC = () => {
           {activeRoute === 'driver-uploads' && (
             <DriverUploadsView
               onOpenDriverPreview={(code) =>
-                setDriverMode({ active: true, code: code || '' })
+                setDriverMode({ active: true, code: code || '', isOfficePreview: true })
               }
             />
           )}

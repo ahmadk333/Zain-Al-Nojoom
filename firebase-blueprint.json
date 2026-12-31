@@ -192,6 +192,8 @@
         "ownerId": { "type": "string", "maxLength": 128 },
         "companyName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "active": { "type": "boolean" },
+        "driverLoginId": { "type": "string", "maxLength": 60 },
+        "driverAuthUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },

@@ -34,6 +34,25 @@ export function normalizePortalCode(raw: string): string {
     .slice(0, 24);
 }
 
+export function normalizeDriverLoginId(raw: string): string {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (clean.includes('@')) {
+    return clean.slice(0, 60);
+  }
+  return clean.replace(/[^a-z0-9._-]/g, '').slice(0, 40);
+}
+
+export function buildDriverAuthEmail(loginId: string, portalCode: string): string {
+  const id = normalizeDriverLoginId(loginId);
+  if (!id) return '';
+  if (id.includes('@')) return id;
+  const codeSlug = normalizePortalCode(portalCode)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (!codeSlug) return '';
+  return `${id}.${codeSlug}@drivers.zainalnojoom.app`;
+}
+
 export const DEFAULT_PUBLIC_DRIVER_APP_URL =
   ((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || '').trim() ||
   'https://ahmadk333.github.io/Zain-Al-Nojoom';
@@ -106,7 +125,8 @@ export function buildDriverAppUrl(portalCode?: string, customBaseUrl?: string): 
 export function buildDriverWhatsAppMessage(
   companyName: string,
   driverUrl: string,
-  portalCode?: string
+  portalCode?: string,
+  driverLoginId?: string
 ): string {
   const name = (companyName || 'Zain Al Nojoom').trim();
   const lines = [
@@ -118,6 +138,9 @@ export function buildDriverWhatsAppMessage(
   ];
   if (portalCode) {
     lines.push(`Company Code: *${normalizePortalCode(portalCode)}*`);
+  }
+  if (driverLoginId) {
+    lines.push(`Driver ID: *${driverLoginId.trim()}*`);
   }
   return lines.join('\n');
 }

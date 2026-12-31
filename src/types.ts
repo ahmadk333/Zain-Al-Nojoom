@@ -193,6 +193,11 @@ export interface DriverPortalConfig {
   ownerId: string;
   companyName: string;
   active: boolean;
+  driverLoginId?: string;
+  driverAuthUid?: string;
+  /** Used strictly for offline local-mode preview testing (never written to Firestore) */
+  localDriverPasswordHash?: string;
+  localDriverPasswordSalt?: string;
   createdAt: number;
   updatedAt: number;
 }

@@ -20,7 +20,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  OperationType,
+  provisionDriverCloudAccount,
+} from '../lib/firebase';
 import {
   DEFAULT_PLACES,
   deriveFleet,
@@ -32,6 +38,7 @@ import {
   clearOfflineSyncQueue,
   deleteDocBlobFromIDB,
   EMPTY_FLEET,
+  hashPassword,
   loadAllLocalFleetRecords,
   loadFleetFromIDB,
   loadLocalFleet,
@@ -40,9 +47,12 @@ import {
   saveLocalFleet,
 } from '../lib/localStore';
 import {
+  buildDriverAuthEmail,
   generatePortalCode,
   loadLocalDriverSubmissions,
   loadLocalPortal,
+  normalizeDriverLoginId,
+  parseDriverModeFromLocation,
   saveLocalDriverSubmissions,
   saveLocalPortal,
 } from '../lib/driverPortal';
@@ -110,6 +120,11 @@ interface FleetContextValue {
   ensureDriverPortal: () => Promise<DriverPortalConfig | null>;
   rotateDriverPortal: () => Promise<DriverPortalConfig | null>;
   toggleDriverPortalActive: (active: boolean) => Promise<void>;
+  saveDriverCredentials: (input: {
+    loginId: string;
+    password: string;
+    currentPassword?: string;
+  }) => Promise<{ ok: boolean; message: string }>;
   updateDriverSubmissionStatus: (
     id: string,
     status: DriverSubmissionStatus,
@@ -737,6 +752,7 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!session || !ready) return;
     if (syncStatus === 'error') return;
+    if (parseDriverModeFromLocation().active) return;
     const uid = session.uid;
     if (autoImportAttemptedRef.current === uid) return;
 
@@ -1181,7 +1197,17 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveLocalPortal(session.uid, nextCfg);
       if (session.mode === 'cloud') {
         try {
-          await setDoc(doc(db, 'driverPortals', nextCfg.portalCode), nextCfg);
+          const cloudPayload: Record<string, unknown> = {
+            portalCode: nextCfg.portalCode,
+            ownerId: nextCfg.ownerId,
+            companyName: nextCfg.companyName,
+            active: nextCfg.active,
+            createdAt: nextCfg.createdAt,
+            updatedAt: nextCfg.updatedAt,
+          };
+          if (nextCfg.driverLoginId) cloudPayload.driverLoginId = nextCfg.driverLoginId.slice(0, 60);
+          if (nextCfg.driverAuthUid) cloudPayload.driverAuthUid = nextCfg.driverAuthUid.slice(0, 128);
+          await setDoc(doc(db, 'driverPortals', nextCfg.portalCode), cloudPayload);
           showToast(active ? 'Driver upload portal resumed.' : 'Driver upload portal paused.');
         } catch (err) {
           console.warn('Could not toggle driver portal:', err);
@@ -1192,6 +1218,83 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     },
     [portalConfig, session, showToast]
+  );
+
+  const saveDriverCredentials = useCallback(
+    async (input: { loginId: string; password: string; currentPassword?: string }) => {
+      if (!session || !portalConfig) {
+        return { ok: false, message: 'Enable the Driver Mobile App first.' };
+      }
+      const loginId = normalizeDriverLoginId(input.loginId);
+      if (!loginId || loginId.length < 3) {
+        return { ok: false, message: 'Driver ID must be at least 3 letters or numbers.' };
+      }
+      if (!input.password || input.password.length < 6) {
+        return { ok: false, message: 'Driver password must be at least 6 characters.' };
+      }
+      const now = Date.now();
+
+      if (session.mode === 'local') {
+        const { hash, salt } = await hashPassword(input.password);
+        const nextCfg: DriverPortalConfig = {
+          ...portalConfig,
+          driverLoginId: loginId,
+          localDriverPasswordHash: hash,
+          localDriverPasswordSalt: salt,
+          updatedAt: now,
+        };
+        setPortalConfig(nextCfg);
+        saveLocalPortal(session.uid, nextCfg);
+        const msg = `Saved offline test Driver ID "${loginId}". Sign in online to share with driver phones.`;
+        showToast(msg);
+        return { ok: true, message: msg };
+      }
+
+      const authEmail = buildDriverAuthEmail(loginId, portalConfig.portalCode);
+      if (!authEmail) {
+        return { ok: false, message: 'Could not prepare Driver ID. Use letters and numbers only.' };
+      }
+
+      try {
+        const { uid: driverAuthUid, updatedExisting } = await provisionDriverCloudAccount({
+          email: authEmail,
+          password: input.password,
+          currentPassword: input.currentPassword,
+          displayName: `${branding.appName || 'Zain'} Driver`,
+        });
+
+        const nextCfg: DriverPortalConfig = {
+          ...portalConfig,
+          driverLoginId: loginId,
+          driverAuthUid,
+          updatedAt: now,
+        };
+        const cloudPayload: Record<string, unknown> = {
+          portalCode: nextCfg.portalCode,
+          ownerId: nextCfg.ownerId,
+          companyName: nextCfg.companyName,
+          active: nextCfg.active,
+          driverLoginId: loginId.slice(0, 60),
+          driverAuthUid: driverAuthUid.slice(0, 128),
+          createdAt: nextCfg.createdAt,
+          updatedAt: nextCfg.updatedAt,
+        };
+        await setDoc(doc(db, 'driverPortals', nextCfg.portalCode), cloudPayload);
+        setPortalConfig(nextCfg);
+        saveLocalPortal(session.uid, nextCfg);
+        const msg = updatedExisting
+          ? `Driver ID "${loginId}" password updated. All drivers can log in with the new password.`
+          : `Driver ID "${loginId}" created! Share the link, Driver ID, and password with all drivers.`;
+        showToast(msg);
+        return { ok: true, message: msg };
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Could not save driver ID & password right now.';
+        showToast(message, 'bad');
+        return { ok: false, message };
+      }
+    },
+    [branding.appName, portalConfig, session, showToast]
   );
 
   const updateDriverSubmissionStatus = useCallback(
@@ -1288,6 +1391,7 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ensureDriverPortal,
         rotateDriverPortal,
         toggleDriverPortalActive,
+        saveDriverCredentials,
         updateDriverSubmissionStatus,
         deleteDriverSubmission,
       }}
