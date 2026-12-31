@@ -1,5 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
+  CalendarX2,
   Check,
   Cloud,
   Download,
@@ -19,6 +22,7 @@ import {
   Trash2,
   Type,
   Upload,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFleet } from '../context/FleetContext';
@@ -109,6 +113,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
     addDefaultPlaces,
     importZainNov2026Records,
     removeSampleRecords,
+    clearYearOrAllData,
+    autoImportDisabled,
+    driverSubmissions,
     importFleetData,
     getLocalMigrationCount,
     syncLocalToCloud,
@@ -206,6 +213,113 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Start New Year / Remove Old Data state
+  const currentYear = new Date().getFullYear();
+  const [clearYearMode, setClearYearMode] = useState<'before' | 'all'>('before');
+  const [clearBeforeYear, setClearBeforeYear] = useState<number>(currentYear + 1);
+  const [clearTrips, setClearTrips] = useState(true);
+  const [clearLedger, setClearLedger] = useState(true);
+  const [clearUploads, setClearUploads] = useState(true);
+  const [clearDocs, setClearDocs] = useState(false);
+  const [clearFleetLists, setClearFleetLists] = useState(false);
+  const [backupBeforeClear, setBackupBeforeClear] = useState(true);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearingData, setClearingData] = useState(false);
+
+  const yearOptions = useMemo(() => {
+    const years = new Set<number>([currentYear, currentYear + 1, currentYear - 1]);
+    for (const t of data.trips) {
+      if (t.ts > 0) years.add(new Date(t.ts).getFullYear() + 1);
+    }
+    for (const l of data.ledger) {
+      if (l.ts > 0) years.add(new Date(l.ts).getFullYear() + 1);
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [currentYear, data.ledger, data.trips]);
+
+  const clearPreview = useMemo(() => {
+    const cutoffMs =
+      clearYearMode === 'before' ? new Date(clearBeforeYear, 0, 1).getTime() : null;
+    const isOld = (ts?: number, dateStr?: string) => {
+      if (cutoffMs === null) return true;
+      if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) return ts < cutoffMs;
+      if (dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+        const parsed = new Date(`${dateStr.slice(0, 10)}T00:00:00`).getTime();
+        if (Number.isFinite(parsed)) return parsed < cutoffMs;
+      }
+      return true;
+    };
+    const trips = clearTrips ? data.trips.filter((t) => isOld(t.ts || t.createdAt)).length : 0;
+    const ledger = clearLedger
+      ? data.ledger.filter((l) => isOld(l.ts || l.createdAt, l.date)).length
+      : 0;
+    const uploads = clearUploads
+      ? driverSubmissions.filter((s) => {
+          const monthTs =
+            s.monthKey && /^\d{4}-\d{2}$/.test(s.monthKey)
+              ? new Date(`${s.monthKey}-01T00:00:00`).getTime()
+              : s.createdAt;
+          return isOld(s.createdAt || monthTs);
+        }).length
+      : 0;
+    const documents = clearDocs
+      ? (data.documents || []).filter((d) => isOld(d.createdAt || d.updatedAt)).length
+      : 0;
+    const fleetLists = clearFleetLists
+      ? data.trucks.length +
+        data.drivers.length +
+        data.containers.length +
+        data.places.length
+      : 0;
+    return {
+      trips,
+      ledger,
+      uploads,
+      documents,
+      fleetLists,
+      total: trips + ledger + uploads + documents + fleetLists,
+    };
+  }, [
+    clearBeforeYear,
+    clearDocs,
+    clearFleetLists,
+    clearLedger,
+    clearTrips,
+    clearUploads,
+    clearYearMode,
+    data.containers.length,
+    data.documents,
+    data.drivers.length,
+    data.ledger,
+    data.places.length,
+    data.trips,
+    data.trucks.length,
+    driverSubmissions,
+  ]);
+
+  const handleConfirmClearData = async () => {
+    if (clearConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    setClearingData(true);
+    try {
+      if (backupBeforeClear) {
+        exportJsonBackup(data, form.company);
+      }
+      await clearYearOrAllData({
+        cutoffBeforeYear: clearYearMode === 'before' ? clearBeforeYear : null,
+        trips: clearTrips,
+        ledger: clearLedger,
+        driverUploads: clearUploads,
+        documents: clearDocs,
+        fleetLists: clearFleetLists,
+      });
+      setShowClearModal(false);
+      setClearConfirmText('');
+    } finally {
+      setClearingData(false);
+    }
+  };
 
   useEffect(() => {
     setCredEmail(session?.email || '');
@@ -1902,7 +2016,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
           ))}
         </div>
 
-        {data.trips.filter((x) => x.id.startsWith('zn_trip_')).length < 29 && (
+        {!autoImportDisabled && data.trips.filter((x) => x.id.startsWith('zn_trip_')).length < 29 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-3.5 text-xs">
             <span className="text-[var(--warn)]">
               Some trips from <strong>Zain_Nov_2026.pdf</strong> are missing ({data.trips.filter((x) => x.id.startsWith('zn_trip_')).length}/29 loaded). Click to restore all real PDF data now.
@@ -2005,6 +2119,292 @@ export const AccountView: React.FC<AccountViewProps> = ({
           )}
         </div>
       </section>
+
+      {/* 8. New Year Reset & Remove Old Data */}
+      <section className="rounded-lg border border-[var(--bad)]/40 bg-[var(--surface)] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
+          <div className="flex items-start gap-2.5">
+            <CalendarX2 size={20} className="text-[var(--bad)] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-display text-xl font-semibold uppercase tracking-wide">
+                Start New Year / Remove Old Data
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--ink-2)]">
+                Clear previous year trips, cashbook, and driver uploads to start clean for the new year — optionally keeping your trucks, drivers, containers, and places.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setClearYearMode('before');
+                setClearBeforeYear(currentYear + 1);
+                setClearTrips(true);
+                setClearLedger(true);
+                setClearUploads(true);
+                setClearDocs(false);
+                setClearFleetLists(false);
+              }}
+              className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-semibold hover:bg-[var(--surface-2)] cursor-pointer"
+            >
+              New Year (keep fleet)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setClearYearMode('all');
+                setClearTrips(true);
+                setClearLedger(true);
+                setClearUploads(true);
+                setClearDocs(true);
+                setClearFleetLists(true);
+              }}
+              className="rounded-md border border-[var(--bad)]/40 bg-[var(--bad-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--bad)] hover:opacity-90 cursor-pointer"
+            >
+              Clear everything (blank)
+            </button>
+          </div>
+        </div>
+
+        {/* Date Scope */}
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="radio"
+              name="clearYearMode"
+              checked={clearYearMode === 'before'}
+              onChange={() => setClearYearMode('before')}
+              className="accent-[var(--accent)]"
+            />
+            <span className="font-medium">Remove data before year</span>
+          </label>
+          <select
+            value={clearBeforeYear}
+            disabled={clearYearMode !== 'before'}
+            onChange={(e) => setClearBeforeYear(Number(e.target.value))}
+            className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-mono-tab text-xs font-semibold disabled:opacity-45"
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {y} (removes {y - 1} &amp; earlier)
+              </option>
+            ))}
+          </select>
+          <label className="inline-flex items-center gap-2 cursor-pointer sm:ml-3">
+            <input
+              type="radio"
+              name="clearYearMode"
+              checked={clearYearMode === 'all'}
+              onChange={() => setClearYearMode('all')}
+              className="accent-[var(--accent)]"
+            />
+            <span className="font-medium">Remove all years</span>
+          </label>
+        </div>
+
+        {/* Checkboxes for what to remove */}
+        <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 cursor-pointer">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={clearTrips}
+                onChange={(e) => setClearTrips(e.target.checked)}
+                className="h-4 w-4 accent-[var(--bad)]"
+              />
+              Trips
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)]">{clearPreview.trips} to remove</span>
+          </label>
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 cursor-pointer">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={clearLedger}
+                onChange={(e) => setClearLedger(e.target.checked)}
+                className="h-4 w-4 accent-[var(--bad)]"
+              />
+              Cashbook (Income &amp; Expenses)
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)]">{clearPreview.ledger} to remove</span>
+          </label>
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 cursor-pointer">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={clearUploads}
+                onChange={(e) => setClearUploads(e.target.checked)}
+                className="h-4 w-4 accent-[var(--bad)]"
+              />
+              Driver Mobile Uploads
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)]">{clearPreview.uploads} to remove</span>
+          </label>
+          <label className="flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 cursor-pointer">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={clearDocs}
+                onChange={(e) => setClearDocs(e.target.checked)}
+                className="h-4 w-4 accent-[var(--bad)]"
+              />
+              Documents &amp; PDFs
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)]">{clearPreview.documents} to remove</span>
+          </label>
+          <label className="sm:col-span-2 flex items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 cursor-pointer">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={clearFleetLists}
+                onChange={(e) => setClearFleetLists(e.target.checked)}
+                className="h-4 w-4 accent-[var(--bad)]"
+              />
+              Trucks, Drivers, Containers &amp; Places{' '}
+              <span className="font-normal text-[var(--ink-2)]">(leave unchecked to keep your fleet)</span>
+            </span>
+            <span className="font-mono-tab text-[var(--ink-2)]">
+              {clearPreview.fleetLists} to remove
+            </span>
+          </label>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+          <input
+            type="checkbox"
+            checked={backupBeforeClear}
+            onChange={(e) => setBackupBeforeClear(e.target.checked)}
+            className="h-4 w-4 accent-[var(--ok)]"
+          />
+          <span>
+            Automatically download a full JSON backup before removing old data (recommended)
+          </span>
+        </label>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-[var(--ink-2)]">
+            Total selected to remove:{' '}
+            <strong className="font-mono-tab text-[var(--ink)]">{clearPreview.total}</strong>{' '}
+            record{clearPreview.total === 1 ? '' : 's'}. Old data will not reload automatically after restart.
+          </p>
+          <button
+            type="button"
+            disabled={clearPreview.total === 0 || clearingData}
+            onClick={() => {
+              setClearConfirmText('');
+              setShowClearModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--bad)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45 cursor-pointer"
+          >
+            <Trash2 size={14} />
+            Remove Old Data &amp; Start Fresh
+          </button>
+        </div>
+      </section>
+
+      {showClearModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 backdrop-blur-[1px] p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-data-modal-title"
+            onClick={() => {
+              if (!clearingData) setShowClearModal(false);
+            }}
+          >
+            <div
+              className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2 text-[var(--bad)]">
+                  <AlertTriangle size={20} className="shrink-0" />
+                  <h4
+                    id="clear-data-modal-title"
+                    className="font-display text-lg font-bold uppercase tracking-wide"
+                  >
+                    Confirm Remove Old Data
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  disabled={clearingData}
+                  onClick={() => setShowClearModal(false)}
+                  aria-label="Close confirmation dialog"
+                  className="rounded p-1 text-[var(--ink-2)] hover:bg-[var(--surface-2)] cursor-pointer disabled:opacity-40"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="rounded-md border border-[var(--bad)]/35 bg-[var(--bad-soft)] p-3 text-xs text-[var(--ink)] space-y-1">
+                <p>
+                  This will permanently remove{' '}
+                  <strong className="font-mono-tab">{clearPreview.total}</strong> record
+                  {clearPreview.total === 1 ? '' : 's'}
+                  {clearYearMode === 'before'
+                    ? ` from before ${clearBeforeYear}`
+                    : ' across all years'}
+                  :
+                </p>
+                <p className="font-mono-tab text-[11px] text-[var(--ink-2)]">
+                  {[
+                    clearPreview.trips > 0 ? `${clearPreview.trips} trips` : '',
+                    clearPreview.ledger > 0 ? `${clearPreview.ledger} cashbook` : '',
+                    clearPreview.uploads > 0 ? `${clearPreview.uploads} driver uploads` : '',
+                    clearPreview.documents > 0 ? `${clearPreview.documents} documents` : '',
+                    clearPreview.fleetLists > 0 ? `${clearPreview.fleetLists} fleet items` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <p className="pt-1 font-medium text-[var(--ok)]">
+                  {backupBeforeClear
+                    ? 'A full JSON backup file will download automatically first so you can restore anytime.'
+                    : 'No automatic backup will be downloaded.'}
+                </p>
+              </div>
+
+              <label className="block text-xs">
+                <span className="font-semibold">
+                  Type <strong className="font-mono-tab text-[var(--bad)]">DELETE</strong> to confirm:
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  value={clearConfirmText}
+                  onChange={(e) => setClearConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="mt-1.5 w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 font-mono-tab text-sm uppercase tracking-wider focus:border-[var(--bad)] focus:outline-none"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={clearingData}
+                  onClick={() => setShowClearModal(false)}
+                  className="rounded-md border border-[var(--line)] px-3.5 py-2 text-xs font-medium hover:bg-[var(--surface-2)] cursor-pointer disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingData || clearConfirmText.trim().toUpperCase() !== 'DELETE'}
+                  onClick={() => void handleConfirmClearData()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[var(--bad)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45 cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  {clearingData ? 'Removing…' : 'Confirm & Start Fresh'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

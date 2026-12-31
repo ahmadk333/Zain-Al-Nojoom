@@ -87,6 +87,15 @@ interface ToastItem {
   kind: 'info' | 'bad';
 }
 
+export interface ClearDataOptions {
+  cutoffBeforeYear: number | null; // null = remove ALL matching records; e.g. 2027 = remove records before 2027-01-01
+  trips: boolean;
+  ledger: boolean;
+  driverUploads: boolean;
+  documents: boolean;
+  fleetLists: boolean; // trucks, drivers, containers, places
+}
+
 interface FleetContextValue {
   data: FleetData;
   derived: DerivedFleet;
@@ -106,6 +115,8 @@ interface FleetContextValue {
   addDefaultPlaces: () => Promise<number>;
   importZainNov2026Records: () => Promise<number>;
   removeSampleRecords: () => Promise<void>;
+  clearYearOrAllData: (opts: ClearDataOptions) => Promise<number>;
+  autoImportDisabled: boolean;
   importFleetData: (incoming: Partial<FleetData>) => Promise<number>;
   getLocalMigrationCount: () => number;
   syncLocalToCloud: () => Promise<number>;
@@ -136,6 +147,7 @@ interface FleetContextValue {
 const FleetContext = createContext<FleetContextValue | null>(null);
 
 const THEME_KEY = 'al_nojoom_theme';
+const SKIP_AUTO_IMPORT_FLAG = 'zain_skip_auto_import_v1_';
 
 export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session, authReady, branding } = useAuth();
@@ -160,6 +172,19 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   latestDataRef.current = data;
   const [driverSubmissions, setDriverSubmissions] = useState<DriverSubmission[]>([]);
   const [portalConfig, setPortalConfig] = useState<DriverPortalConfig | null>(null);
+  const [autoImportDisabled, setAutoImportDisabled] = useState(false);
+
+  useEffect(() => {
+    if (!session) {
+      setAutoImportDisabled(false);
+      return;
+    }
+    try {
+      setAutoImportDisabled(Boolean(localStorage.getItem(SKIP_AUTO_IMPORT_FLAG + session.uid)));
+    } catch {
+      setAutoImportDisabled(false);
+    }
+  }, [session]);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -769,9 +794,15 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       realDriverCount < 9;
 
     let hasV5 = false;
+    let skipAuto = false;
     try {
       hasV5 = Boolean(localStorage.getItem(ZAIN_NOV_2026_IMPORT_FLAG + uid));
+      skipAuto = Boolean(localStorage.getItem(SKIP_AUTO_IMPORT_FLAG + uid));
     } catch {
+      return;
+    }
+    if (skipAuto) {
+      autoImportAttemptedRef.current = uid;
       return;
     }
     if (hasV5 && !isMissingCoreRealData) {
@@ -971,6 +1002,160 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       showToast('Removed locally. Cloud sync will retry.', 'bad');
     }
   }, [findSampleTargets, session, showToast]);
+
+  const clearYearOrAllData = useCallback(
+    async (opts: ClearDataOptions): Promise<number> => {
+      if (!session) return 0;
+      const uid = session.uid;
+      const cutoffMs =
+        opts.cutoffBeforeYear !== null ? new Date(opts.cutoffBeforeYear, 0, 1).getTime() : null;
+
+      const isOlderThanCutoff = (ts?: number, dateStr?: string) => {
+        if (cutoffMs === null) return true;
+        if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+          return ts < cutoffMs;
+        }
+        if (dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+          const parsed = new Date(`${dateStr.slice(0, 10)}T00:00:00`).getTime();
+          if (Number.isFinite(parsed)) return parsed < cutoffMs;
+        }
+        return true;
+      };
+
+      const snapshot = latestDataRef.current;
+      const deleteTargets: Array<{ col: CollectionKey; id: string }> = [];
+
+      if (opts.trips) {
+        for (const t of snapshot.trips) {
+          if (isOlderThanCutoff(t.ts || t.createdAt)) deleteTargets.push({ col: 'trips', id: t.id });
+        }
+      }
+      if (opts.ledger) {
+        for (const l of snapshot.ledger) {
+          if (isOlderThanCutoff(l.ts || l.createdAt, l.date)) {
+            deleteTargets.push({ col: 'ledger', id: l.id });
+          }
+        }
+      }
+      if (opts.documents) {
+        for (const d of snapshot.documents || []) {
+          if (isOlderThanCutoff(d.createdAt || d.updatedAt)) {
+            deleteTargets.push({ col: 'documents', id: d.id });
+          }
+        }
+      }
+      if (opts.fleetLists) {
+        for (const col of ['trucks', 'drivers', 'containers', 'places'] as const) {
+          for (const item of snapshot[col] || []) {
+            deleteTargets.push({ col, id: item.id });
+          }
+        }
+      }
+
+      const subDeleteIds: string[] = [];
+      if (opts.driverUploads) {
+        for (const s of driverSubmissions) {
+          const monthTs =
+            s.monthKey && /^\d{4}-\d{2}$/.test(s.monthKey)
+              ? new Date(`${s.monthKey}-01T00:00:00`).getTime()
+              : s.createdAt;
+          if (isOlderThanCutoff(s.createdAt || monthTs)) {
+            subDeleteIds.push(s.id);
+          }
+        }
+      }
+
+      const total = deleteTargets.length + subDeleteIds.length;
+      if (total === 0) {
+        showToast('No matching old records found to remove.');
+        return 0;
+      }
+
+      // Mark skip-auto-import so cleared old 2026 records never re-populate automatically
+      try {
+        localStorage.setItem(SKIP_AUTO_IMPORT_FLAG + uid, '1');
+        localStorage.setItem(ZAIN_NOV_2026_IMPORT_FLAG + uid, '1');
+      } catch {
+        // ignore
+      }
+      setAutoImportDisabled(true);
+
+      const deleteKeySet = new Set(deleteTargets.map((t) => `${t.col}:${t.id}`));
+      const subDeleteSet = new Set(subDeleteIds);
+
+      setData((prev) => {
+        const next = { ...prev };
+        for (const col of COLS) {
+          (next as Record<string, unknown>)[col] = (prev[col] || []).filter(
+            (x) => !deleteKeySet.has(`${col}:${x.id}`)
+          );
+        }
+        saveLocalFleet(uid, next);
+        return next;
+      });
+      if (opts.documents) {
+        for (const t of deleteTargets) {
+          if (t.col === 'documents') {
+            void deleteDocBlobFromIDB(`${uid}:${t.id}`);
+          }
+        }
+      }
+      if (subDeleteIds.length > 0) {
+        setDriverSubmissions((prev) => {
+          const next = prev.filter((x) => !subDeleteSet.has(x.id));
+          saveLocalDriverSubmissions(uid, next);
+          return next;
+        });
+      }
+      setLastSavedAt(Date.now());
+
+      if (session.mode === 'local') {
+        if (!uid.startsWith('loc_')) {
+          for (const t of deleteTargets) queueOfflineSyncOp(uid, t.col, t.id, 'delete');
+        }
+        showToast(`Removed ${total} old record${total === 1 ? '' : 's'}. Ready for your new year!`);
+        return total;
+      }
+
+      setSyncStatus('saving');
+      const allRefs = [
+        ...deleteTargets.map((t) => ({ path: ['users', uid, t.col, t.id] as const })),
+        ...subDeleteIds.map((id) => ({ path: ['users', uid, 'driverSubmissions', id] as const })),
+      ];
+      try {
+        for (let i = 0; i < allRefs.length; i += 400) {
+          const batch = writeBatch(db);
+          for (const r of allRefs.slice(i, i + 400)) {
+            batch.delete(doc(db, r.path[0], r.path[1], r.path[2], r.path[3]));
+          }
+          await batch.commit();
+        }
+        setSyncStatus(navigator.onLine ? 'live' : 'offline-cache');
+        showToast(`Removed ${total} old record${total === 1 ? '' : 's'} and synced. Ready for your new year!`);
+      } catch (err) {
+        console.warn('Batch clear failed, retrying per document:', err);
+        let removed = 0;
+        let failed = 0;
+        for (const r of allRefs) {
+          try {
+            await deleteDoc(doc(db, r.path[0], r.path[1], r.path[2], r.path[3]));
+            removed++;
+          } catch {
+            failed++;
+          }
+        }
+        setSyncStatus(failed === 0 ? (navigator.onLine ? 'live' : 'offline-cache') : 'error');
+        showToast(
+          failed === 0
+            ? `Removed ${removed} old record${removed === 1 ? '' : 's'}. Ready for your new year!`
+            : `Removed ${removed} records (${failed} could not delete online).`,
+          failed === 0 ? 'info' : 'bad'
+        );
+      }
+      return total;
+    },
+    [driverSubmissions, session, showToast]
+  );
 
   const importFleetData = useCallback(
     async (incoming: Partial<FleetData>) => {
@@ -1377,6 +1562,8 @@ export const FleetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addDefaultPlaces,
         importZainNov2026Records,
         removeSampleRecords,
+        clearYearOrAllData,
+        autoImportDisabled,
         importFleetData,
         getLocalMigrationCount,
         syncLocalToCloud,
