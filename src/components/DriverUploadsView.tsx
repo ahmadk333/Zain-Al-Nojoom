@@ -165,7 +165,7 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
       return;
     }
     const normalized = normalizeBaseWebUrl(trimmed);
-    if (!isPublicShareableUrl(normalized)) {
+    if (!isPublicShareableUrl(normalized, true)) {
       showToast('Enter a valid public https:// web address (not localhost or 127.0.0.1).', 'bad');
       return;
     }
@@ -430,8 +430,8 @@ export const DriverUploadsView: React.FC<DriverUploadsViewProps> = ({ onOpenDriv
               </div>
             </div>
 
-            <p className="text-[11px] text-[var(--ink-2)]">
-              Drivers open this link in Chrome or Safari and tap <strong>Install</strong> to save the <strong>Zain Driver</strong> app on their phone home screen. Make sure the web address is published online (or set your own live domain with <strong>Web URL</strong>).
+            <p className="text-[11px] text-[var(--ink-2)] leading-relaxed">
+              Drivers open this link in Chrome or Safari and tap <strong>Install</strong> to save the <strong>Zain Driver</strong> app on their phone. First-time setup for the free live link: in GitHub enable <strong>Settings → Pages → Source: GitHub Actions</strong>, and in Firebase add <strong>ahmadk333.github.io</strong> under <strong>Authentication → Settings → Authorized domains</strong> (or paste your own hosted site via <strong>Web URL</strong>).
             </p>
 
             {editingUrl && (

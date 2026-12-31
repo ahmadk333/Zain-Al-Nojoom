@@ -6,7 +6,8 @@ const BRANDING_KEY = 'al_nojoom_branding_v1';
 const DATA_PREFIX = 'al_nojoom_local_data_v1_';
 const DRAFT_PREFIX = 'al_nojoom_draft_v1_';
 
-export const DEFAULT_LOGO_URL = '/assets/aistudio/Zain_background_1_White_1371b4a4.png';
+const APP_BASE = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+export const DEFAULT_LOGO_URL = `${APP_BASE}assets/aistudio/Zain_background_1_White_1371b4a4.png`;
 
 export const DEFAULT_BRANDING: AppBranding = {
   appName: 'Zain Al Nojoom',
@@ -52,6 +53,10 @@ export function loadBranding(): AppBranding {
     const rawName = typeof parsed.appName === 'string' ? parsed.appName.trim() : '';
     const appName = !rawName || rawName === 'Al Nojoom' ? DEFAULT_BRANDING.appName : rawName;
     const rawLogo = typeof parsed.logoDataUrl === 'string' ? parsed.logoDataUrl.trim() : '';
+    const resolvedLogo =
+      !rawLogo || rawLogo === '/assets/aistudio/Zain_background_1_White_1371b4a4.png'
+        ? DEFAULT_LOGO_URL
+        : rawLogo;
     const validFonts = ['default', 'inter', 'poppins', 'roboto', 'jakarta', 'cairo'] as const;
     const validScales = ['compact', 'normal', 'large'] as const;
     const validSidebarStyles = [
@@ -132,7 +137,7 @@ export function loadBranding(): AppBranding {
     return {
       appName,
       tagline: typeof parsed.tagline === 'string' ? parsed.tagline : DEFAULT_BRANDING.tagline,
-      logoDataUrl: rawLogo || DEFAULT_LOGO_URL,
+      logoDataUrl: resolvedLogo,
       address: typeof parsed.address === 'string' ? parsed.address : '',
       phone: typeof parsed.phone === 'string' ? parsed.phone : '',
       taxId: typeof parsed.taxId === 'string' ? parsed.taxId : '',

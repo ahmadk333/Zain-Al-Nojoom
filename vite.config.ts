@@ -6,7 +6,12 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
+  const basePath = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const asset = (p: string) => `${basePath}${p.replace(/^\/+/, '')}`;
+
   return {
+    base: basePath,
     plugins: [
       react(),
       tailwindcss(),
@@ -14,7 +19,7 @@ export default defineConfig(() => {
         registerType: 'prompt',
         includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'driver-manifest.webmanifest'],
         manifest: {
-          id: '/',
+          id: basePath,
           name: 'Zain Al Nojoom',
           short_name: 'Zain Nojoom',
           description: 'Fleet trip register and dispatch board for trucks, drivers, containers, documents, and routes — works seamlessly online and offline.',
@@ -24,23 +29,23 @@ export default defineConfig(() => {
           display_override: ['window-controls-overlay', 'standalone'],
           orientation: 'any',
           categories: ['business', 'productivity', 'utilities'],
-          start_url: '/',
-          scope: '/',
+          start_url: basePath,
+          scope: basePath,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: asset('pwa-192x192.png'),
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: asset('pwa-512x512.png'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: asset('pwa-maskable-512x512.png'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -51,36 +56,36 @@ export default defineConfig(() => {
               name: 'New Trip',
               short_name: 'New Trip',
               description: 'Create a new trip and dispatch record',
-              url: '/?action=new-trip',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${basePath}?action=new-trip`,
+              icons: [{ src: asset('pwa-192x192.png'), sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Sales & Cost',
               short_name: 'Sales',
               description: 'View monthly income, expenses, and profit',
-              url: '/?view=sales',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${basePath}?view=sales`,
+              icons: [{ src: asset('pwa-192x192.png'), sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Print Center',
               short_name: 'Print',
               description: 'Print paybills, customer invoices, and reports',
-              url: '/?view=print',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${basePath}?view=print`,
+              icons: [{ src: asset('pwa-192x192.png'), sizes: '192x192', type: 'image/png' }],
             },
             {
               name: 'Settings',
               short_name: 'Settings',
               description: 'Manage branding, backups, and PC installation',
-              url: '/?view=account',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+              url: `${basePath}?view=account`,
+              icons: [{ src: asset('pwa-192x192.png'), sizes: '192x192', type: 'image/png' }],
             },
           ],
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallback: '/index.html',
+          navigateFallback: asset('index.html'),
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

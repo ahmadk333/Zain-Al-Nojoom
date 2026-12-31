@@ -108,10 +108,11 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     setDriverDeviceMode(true);
     const prevTitle = document.title;
     document.title = `${branding.appName || 'Zain Al Nojoom'} Driver — Upload App`;
+    const baseUrl = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
-    const prevHref = manifestLink?.getAttribute('href') || '/manifest.webmanifest';
+    const prevHref = manifestLink?.getAttribute('href') || `${baseUrl}manifest.webmanifest`;
     if (manifestLink) {
-      manifestLink.setAttribute('href', '/driver-manifest.webmanifest');
+      manifestLink.setAttribute('href', `${baseUrl}driver-manifest.webmanifest`);
     }
     const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     const prevAppleTitle = appleTitle?.getAttribute('content') || '';

@@ -35,9 +35,10 @@ export function normalizePortalCode(raw: string): string {
 }
 
 export const DEFAULT_PUBLIC_DRIVER_APP_URL =
-  'https://ais-pre-m6qnzzlbo3b462nokjj3ux-157023696225.europe-west2.run.app';
+  ((import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) || '').trim() ||
+  'https://ahmadk333.github.io/Zain-Al-Nojoom';
 
-export function isPublicShareableUrl(rawUrl?: string): boolean {
+export function isPublicShareableUrl(rawUrl?: string, allowCustomPreview = false): boolean {
   if (!rawUrl || !rawUrl.trim()) return false;
   try {
     const u = new URL(rawUrl.trim());
@@ -47,9 +48,11 @@ export function isPublicShareableUrl(rawUrl?: string): boolean {
       host === 'localhost' ||
       host === '127.0.0.1' ||
       host === '0.0.0.0' ||
-      host.endsWith('.local') ||
-      host.startsWith('ais-dev-')
+      host.endsWith('.local')
     ) {
+      return false;
+    }
+    if (!allowCustomPreview && (host.startsWith('ais-dev-') || host.startsWith('ais-pre-'))) {
       return false;
     }
     return true;

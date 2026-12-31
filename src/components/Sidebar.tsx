@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Box,
   CalendarDays,
@@ -294,59 +295,84 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Direct Offline Software Install Guide (No Chrome Web Store required) */}
-      {showInstallGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--ink)]">
-            <h3 className="font-display text-2xl font-semibold uppercase tracking-wide">
-              Use Zain Al Nojoom as Offline Software
-            </h3>
-            <p className="mt-2 text-xs text-[var(--ink-2)]">
-              No Chrome Web Store is needed. Install directly onto your computer or phone — once installed, it opens in its own window and works with or without internet.
-            </p>
-            <div className="mt-4 space-y-3 text-sm text-[var(--ink)] leading-relaxed">
-              {isIOS ? (
-                <p>
-                  <strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon in Safari, scroll down, and tap <strong>Add to Home Screen</strong>.
-                </p>
-              ) : (
-                <>
-                  <p>
-                    <strong>Windows / Mac (Chrome or Edge):</strong> Click the <strong>Install icon</strong> on the right side of the address bar, or open the browser menu (⋮ / ⋯) and select <strong>Install Zain Al Nojoom</strong> (or <em>Apps → Install this site as an app</em>).
-                  </p>
-                  <p>
-                    <strong>Android:</strong> Open the browser menu (⋮) and tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
-                  </p>
-                </>
-              )}
-              <p className="text-xs text-[var(--ink-2)] border-t border-[var(--line)] pt-3">
-                Want a separate portable offline file or a Windows (.exe) / Mac (.dmg) installer kit? Open <strong>Settings → Install on PC / Desktop Software</strong> in the side panel.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowInstallGuide(false)}
-              className="mt-5 w-full rounded-md bg-[var(--accent)] py-2 text-sm font-medium text-[var(--accent-ink)] cursor-pointer"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
+
+  const installModal =
+    showInstallGuide && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="install-offline-title"
+            className="no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+            onClick={() => setShowInstallGuide(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--ink)] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3
+                  id="install-offline-title"
+                  className="font-display text-2xl font-semibold uppercase tracking-wide leading-tight"
+                >
+                  Use Zain Al Nojoom as Offline Software
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowInstallGuide(false)}
+                  aria-label="Close install dialog"
+                  className="rounded-md p-1 text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-[var(--ink-2)]">
+                No Chrome Web Store is needed. Install directly onto your computer or phone — once installed, it opens in its own window and works with or without internet.
+              </p>
+              <div className="mt-4 space-y-3 text-sm text-[var(--ink)] leading-relaxed">
+                {isIOS ? (
+                  <p>
+                    <strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon in Safari, scroll down, and tap <strong>Add to Home Screen</strong>.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      <strong>Windows / Mac (Chrome or Edge):</strong> Click the <strong>Install icon</strong> on the right side of the address bar, or open the browser menu (⋮ / ⋯) and select <strong>Install Zain Al Nojoom</strong> (or <em>Apps → Install this site as an app</em>).
+                    </p>
+                    <p>
+                      <strong>Android:</strong> Open the browser menu (⋮) and tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                    </p>
+                  </>
+                )}
+                <p className="text-xs text-[var(--ink-2)] border-t border-[var(--line)] pt-3">
+                  Want a separate portable offline file or a Windows (.exe) / Mac (.dmg) installer kit? Open <strong>Settings → Install on PC / Desktop Software</strong> in the side panel.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallGuide(false)}
+                className="mt-5 w-full rounded-md bg-[var(--accent)] py-2 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <>
       {/* Desktop Persistent Sidebar */}
-      <aside className="no-print hidden lg:flex lg:shrink-0 h-screen sticky top-0 border-r border-black/10">
+      <aside className="no-print hidden lg:flex lg:shrink-0 h-screen sticky top-0 z-30 border-r border-black/10">
         {content}
       </aside>
 
       {/* Mobile / Tablet Slide-over Drawer */}
       {mobileOpen && (
-        <div className="no-print fixed inset-0 z-40 lg:hidden flex">
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div
             className="fixed inset-0 bg-black/55"
             onClick={onCloseMobile}
@@ -355,6 +381,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="relative z-10 flex h-full max-w-[85vw]">{content}</div>
         </div>
       )}
+
+      {installModal}
     </>
   );
 };
