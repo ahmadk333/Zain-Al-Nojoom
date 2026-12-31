@@ -142,12 +142,88 @@ jobs:
         shell: pwsh
         run: Get-ChildItem -Path desktop/release
 
+      - name: Create ready-to-send client ZIP package
+        shell: pwsh
+        run: |
+          $pkgDir = "desktop/client-package/Zain-Al-Nojoom"
+          if (Test-Path desktop/client-package) { Remove-Item -Recurse -Force desktop/client-package }
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+
+          $setupExe = Get-ChildItem -Path desktop/release -Filter "*Setup*.exe" | Select-Object -First 1
+          $portableExe = Get-ChildItem -Path desktop/release -Filter "*Portable*.exe" | Select-Object -First 1
+          if (-not $setupExe) { throw "Setup .exe was not found in desktop/release" }
+
+          Copy-Item -Force $setupExe.FullName -Destination (Join-Path $pkgDir $setupExe.Name)
+          if ($portableExe) {
+            Copy-Item -Force $portableExe.FullName -Destination (Join-Path $pkgDir $portableExe.Name)
+          }
+
+          $batContent = @"
+          @echo off
+          setlocal
+          cd /d "%~dp0"
+          echo Starting Zain Al Nojoom installer...
+          start "" "%~dp0$($setupExe.Name)"
+          "@
+          Set-Content -Path (Join-Path $pkgDir "Install-Zain-Al-Nojoom.bat") -Value $batContent -Encoding ASCII
+
+          $guideLines = @(
+            "==========================================================",
+            "  ZAIN AL NOJOOM — FLEET TRIP REGISTER & DISPATCH SOFTWARE",
+            "  Client Installation Guide (Windows 10 / 11)",
+            "==========================================================",
+            "",
+            "1. EXTRACT THIS ZIP FILE",
+            "   Right-click the downloaded ZIP file and choose 'Extract All...'",
+            "   (Do NOT run the installer directly from inside the ZIP window.)",
+            "",
+            "2. INSTALL THE SOFTWARE (Recommended)",
+            "   Double-click: $($setupExe.Name)",
+            "   (or double-click Install-Zain-Al-Nojoom.bat)",
+            "",
+            "   If Windows shows 'Windows protected your PC':",
+            "   Click 'More info'  ->  click 'Run anyway'.",
+            "",
+            "   Follow the setup wizard. It will create a Desktop shortcut",
+            "   and Start Menu shortcut for Zain Al Nojoom.",
+            "",
+            "   (Alternative: You can run the Portable .exe directly without",
+            "    installing if you prefer.)",
+            "",
+            "3. SIGN IN & SET UP YOUR COMPANY",
+            "   - Open Zain Al Nojoom from your Desktop.",
+            "   - Sign in with your Online (Cloud) account so your data syncs",
+            "     and connects with the Driver Mobile App.",
+            "   - Open 'Settings' to update your company name, logo, phone,",
+            "     tax ID, currency, and fuel defaults.",
+            "",
+            "4. DRIVER MOBILE APP (For Phones)",
+            "   - Inside the software, open 'Driver Uploads'.",
+            "   - Click 'Enable Driver Mobile App' to get your Company Code.",
+            "   - Click 'Create Driver ID & Password' for your drivers.",
+            "   - Click 'Send via WhatsApp' or 'Copy Driver Link' to share.",
+            "   - Drivers open the link in Chrome/Safari, sign in, and tap",
+            "     'Install' to save Zain Driver on their phone home screen.",
+            "",
+            "5. AUTOMATIC UPDATES",
+            "   Future software updates appear inside the notification bell",
+            "   icon at the top-right of the software — no reinstall needed!",
+            "=========================================================="
+          )
+          Set-Content -Path (Join-Path $pkgDir "START-HERE-Installation-Guide.txt") -Value ($guideLines -join "`r`n") -Encoding UTF8
+
+          $zipPath = "desktop/release/Zain-Al-Nojoom-Client-Package.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Compress-Archive -Path $pkgDir -DestinationPath $zipPath -CompressionLevel Optimal
+          Get-Item $zipPath | Select-Object Name, Length
+
       - name: Upload Windows software artifact
         uses: actions/upload-artifact@v4
         with:
           name: Zain-Al-Nojoom-Windows-Software
           path: |
             desktop/release/*.exe
+            desktop/release/*.zip
           if-no-files-found: error
 
       - name: Publish to GitHub Releases
@@ -156,10 +232,13 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Zain Al Nojoom {0}', github.ref_name) || 'Zain Al Nojoom Desktop Software (Latest)' }}
           body: |
-            Download either Windows executable below (with built-in automatic GitHub updates):
+            Download the ready-to-send client ZIP package or individual Windows executables below (with built-in automatic GitHub updates):
+            - **Zain-Al-Nojoom-Client-Package.zip** — Ready-to-send ZIP containing the installer, portable app, 1-click launcher, and client installation guide (extract and install)
             - **Zain-Al-Nojoom-Setup-1.0.0-x64.exe** — Full Windows installer (creates Desktop & Start Menu shortcuts)
             - **Zain-Al-Nojoom-Portable-1.0.0-x64.exe** — Portable standalone app (no installation required)
 
             After installing this version once, future changes pushed to GitHub automatically notify the software with an **Update available** popup — no reinstalling needed!
-          files: desktop/release/*.exe
+          files: |
+            desktop/release/*.exe
+            desktop/release/*.zip
           make_latest: 'true'
