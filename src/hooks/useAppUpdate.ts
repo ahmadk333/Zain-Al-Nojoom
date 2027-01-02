@@ -11,7 +11,7 @@ export type UpdateCheckStatus =
   | 'applying'
   | 'error';
 
-const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
  * Unregisters service workers and clears Workbox asset caches without ever
@@ -57,6 +57,7 @@ export function useAppUpdate() {
   const [desktopRemote, setDesktopRemote] = useState<DesktopUpdateMeta | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [updateError, setUpdateError] = useState<string>('');
+  const autoTriggeredRef = useRef<string>('');
 
   // On Desktop (Electron), files are already served locally from disk.
   // Never run a service worker there — and actively remove any old SW/cache left by earlier builds.
@@ -328,6 +329,27 @@ export function useAppUpdate() {
 
   const updateAvailable = isDesktop ? desktopAvailable : needRefresh;
   const isBusyUpdating = checkStatus === 'downloading' || checkStatus === 'applying';
+
+  // Auto-download & apply updates in-window as soon as a new release is detected,
+  // preserving sessionStorage so the user stays logged in without manual restart.
+  useEffect(() => {
+    if (!updateAvailable || isBusyUpdating || checkStatus === 'error') return;
+    const key = isDesktop
+      ? desktopRemote?.buildId || desktopRemote?.shortSha || ''
+      : needRefresh
+        ? 'pwa-refresh'
+        : '';
+    if (!key || autoTriggeredRef.current === key) return;
+
+    autoTriggeredRef.current = key;
+    setDismissed(false);
+    const delayMs = isDesktop ? 1800 : 2000;
+    const timer = window.setTimeout(() => {
+      void applyUpdate();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [updateAvailable, isBusyUpdating, checkStatus, isDesktop, desktopRemote, needRefresh, applyUpdate]);
+
   const versionLabel = desktopInfo
     ? `v${desktopInfo.version}${desktopInfo.shortSha ? ` · ${desktopInfo.shortSha}` : ''}`
     : '';
@@ -337,7 +359,7 @@ export function useAppUpdate() {
   return {
     isDesktop,
     updateAvailable,
-    showUpdateBanner: (updateAvailable || isBusyUpdating) && !dismissed,
+    showUpdateBanner: (updateAvailable || isBusyUpdating || (checkStatus === 'error' && Boolean(updateError) && Boolean(desktopRemote))) && !dismissed,
     offlineReady,
     checkStatus,
     downloadProgress,

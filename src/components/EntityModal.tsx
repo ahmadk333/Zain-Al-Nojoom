@@ -40,7 +40,7 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
     uniqueKey: 'plate',
     uniqueLabel: 'plate number',
     fields: [
-      { key: 'plate', label: 'Plate number', required: true, mono: true, placeholder: 'ABC 1234', normalize: normPlate },
+      { key: 'plate', label: 'Plate number', mono: true, placeholder: 'ABC 1234', normalize: normPlate },
       { key: 'type', label: 'Truck type', type: 'select', defaultVal: 'Tractor head', options: TRUCK_TYPES },
       { key: 'make', label: 'Make and model', placeholder: 'Volvo FH 460' },
       { key: 'year', label: 'Year', type: 'number', placeholder: '2022' },
@@ -57,7 +57,7 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
     uniqueKey: 'iqama',
     uniqueLabel: 'Iqama or ID number',
     fields: [
-      { key: 'name', label: 'Full name', required: true, placeholder: 'Driver full name' },
+      { key: 'name', label: 'Full name', placeholder: 'Driver full name' },
       { key: 'iqama', label: 'Iqama or national ID', mono: true, placeholder: '10 digits' },
       { key: 'nationality', label: 'Nationality', placeholder: 'e.g. Saudi, Pakistani, Egyptian' },
       { key: 'phone', label: 'Mobile number', mono: true, placeholder: '05X XXX XXXX' },
@@ -73,7 +73,7 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
     uniqueKey: 'number',
     uniqueLabel: 'container number',
     fields: [
-      { key: 'number', label: 'Container number', required: true, mono: true, placeholder: 'MSKU 123456 7', normalize: normCont },
+      { key: 'number', label: 'Container number', mono: true, placeholder: 'MSKU 123456 7', normalize: normCont },
       { key: 'size', label: 'Size', type: 'select', defaultVal: '40 ft', options: CONTAINER_SIZES.map((s) => ({ value: s, label: s || 'Not recorded' })) },
       { key: 'type', label: 'Type', type: 'select', defaultVal: 'Dry', options: CONTAINER_TYPES.map((s) => ({ value: s, label: s || 'Not recorded' })) },
       { key: 'line', label: 'Shipping line or owner', placeholder: 'Maersk, MSC, CMA CGM' },
@@ -85,7 +85,7 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
     uniqueKey: 'name',
     uniqueLabel: 'name',
     fields: [
-      { key: 'name', label: 'Location or city name', required: true, placeholder: 'e.g. ALC — RUH (Obeikan Printing Co.)' },
+      { key: 'name', label: 'Location or city name', placeholder: 'e.g. ALC — RUH (Obeikan Printing Co.)' },
       { key: 'type', label: 'Location type', type: 'select', defaultVal: 'Customer site', options: PLACE_TYPES },
       { key: 'region', label: 'Region', type: 'select', defaultVal: '', options: REGIONS },
       { key: 'customerName', label: 'Customer / company', placeholder: 'e.g. ALC, Square Root Logistics' },
@@ -153,10 +153,8 @@ export const EntityModal: React.FC<EntityModalProps> = ({ kind, recordId, onClos
     return cleaned;
   };
 
-  // Validate required & unique constraints
+  // Validate unique constraints when a value is entered
   const validate = (cleaned: Record<string, string>): string | null => {
-    const req = schema.fields.find((f) => f.required && !cleaned[f.key]);
-    if (req) return `${req.label} is required.`;
     const uniqueVal = cleaned[schema.uniqueKey];
     if (uniqueVal) {
       const dup = ((data[kind] as unknown) as Array<{ id: string } & Record<string, unknown>>).find(
@@ -348,12 +346,7 @@ export const EntityModal: React.FC<EntityModalProps> = ({ kind, recordId, onClos
             const val = values[f.key] ?? '';
             return (
               <label key={f.key} className={`block ${f.wide ? 'sm:col-span-2' : ''}`}>
-                <span className="text-xs font-semibold text-[var(--ink)]">
-                  {f.label}{' '}
-                  {f.required && (
-                    <span className="font-normal text-[var(--ink-2)]">required</span>
-                  )}
-                </span>
+                <span className="text-xs font-semibold text-[var(--ink)]">{f.label}</span>
                 {f.type === 'select' ? (
                   <select
                     value={val}

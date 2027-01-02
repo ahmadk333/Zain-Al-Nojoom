@@ -443,15 +443,6 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
     }
 
     const cleanDriver = driverName.trim();
-    if (!cleanDriver) {
-      setSubmitError('Please enter your name before submitting.');
-      return;
-    }
-
-    if (!attachment && !locationText.trim() && lat === null && !dieselAmount.trim() && !odometerKm.trim() && !notes.trim()) {
-      setSubmitError('Please attach a photo/document, capture GPS location, or enter details before submitting.');
-      return;
-    }
 
     let activePortal: DriverPortalConfig | null = portalState === 'valid' ? portalInfo : null;
     if (!activePortal) {
@@ -1008,11 +999,10 @@ export const DriverMobileApp: React.FC<DriverMobileAppProps> = ({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="col-span-2">
                       <label className="block text-xs font-medium text-[var(--ink-2)] mb-1">
-                        Driver Name *
+                        Driver Name
                       </label>
                       <input
                         type="text"
-                        required
                         value={driverName}
                         onChange={(e) => setDriverName(e.target.value)}
                         placeholder="e.g. Zahoor Uddin"

@@ -348,7 +348,6 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
     if (values.fromId === '__new' || values.toId === '__new' || values.containerId === '__new') {
       return;
     }
-    if (!values.truckId || !values.toId) return;
 
     setAutoState('saving');
     autoTimer.current = window.setTimeout(async () => {
@@ -372,7 +371,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
           tripNo: tripNoVal,
           status: values.status,
           truckId: values.truckId,
-          truckPlate: truck?.plate || trip.truckPlate,
+          truckPlate: truck?.plate || (values.truckId ? trip.truckPlate : ''),
           driverId: values.driverId,
           driverName: driver?.name || (values.driverId ? trip.driverName : ''),
           containerId: values.containerId,
@@ -383,7 +382,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
           fromId: values.fromId,
           fromName: values.fromId ? placeName(derived, values.fromId, trip.fromName) : '',
           toId: values.toId,
-          toName: placeName(derived, values.toId, trip.toName),
+          toName: values.toId ? placeName(derived, values.toId, trip.toName) : '',
           loadedAt: times.loadedAt,
           departedAt: times.departedAt,
           deliveredAt: times.deliveredAt,
@@ -465,6 +464,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
   const resolvePlace = async (selId: string, newName: string, fallback: string) => {
     if (selId === '__new') {
       const trimmed = newName.trim();
+      if (!trimmed) return { id: '', name: '' };
       const existing = data.places.find((p) => p.name.toLowerCase() === trimmed.toLowerCase());
       if (existing) return { id: existing.id, name: existing.name };
       const id = newId('p');
@@ -486,29 +486,6 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!values.truckId) return setError('Choose a truck.');
-    if (!values.toId) return setError('Choose where the trip is going.');
-    if (values.toId === '__new' && !values.newTo.trim())
-      return setError('Enter the name of the destination.');
-    if (values.fromId === '__new' && !values.newFrom.trim())
-      return setError('Enter the name of the starting place.');
-    if (values.containerId === '__new' && !normCont(values.newCont))
-      return setError('Enter the container number, or choose "No container".');
-    if (
-      !values.driverId &&
-      (values.status === 'Loaded' || values.status === 'On the way' || values.status === 'Delivered')
-    ) {
-      return setError('Choose the driver for a trip that is already loaded or under way.');
-    }
-
-    if (!trip && !ackWarnings) {
-      const w = computeWarnings(values);
-      if (w.length > 0) {
-        setWarningList(w);
-        setAckWarnings(true);
-        return;
-      }
-    }
 
     try {
       const now = Date.now();
@@ -519,21 +496,23 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
       let contNo = '';
       if (values.containerId === '__new') {
         const norm = normCont(values.newCont);
-        const existingCont = data.containers.find((c) => c.number === norm);
-        if (existingCont) contId = existingCont.id;
-        else {
-          contId = newId('c');
-          await putRecord('containers', contId, {
-            number: norm,
-            size: '',
-            type: '',
-            line: '',
-            notes: 'Added from trip form',
-            createdAt: now,
-            updatedAt: now,
-          });
+        if (norm) {
+          const existingCont = data.containers.find((c) => c.number === norm);
+          if (existingCont) contId = existingCont.id;
+          else {
+            contId = newId('c');
+            await putRecord('containers', contId, {
+              number: norm,
+              size: '',
+              type: '',
+              line: '',
+              notes: 'Added from trip form',
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          contNo = norm;
         }
-        contNo = norm;
       } else if (contId) {
         const c = data.containers.find((x) => x.id === contId);
         contNo = c ? c.number : trip?.containerId === contId ? trip.containerNo : '';
@@ -771,9 +750,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
         <div className="mt-4 grid sm:grid-cols-2 gap-3.5">
           {/* Truck */}
           <label className="block">
-            <span className="text-xs font-semibold">
-              Truck <span className="font-normal text-[var(--ink-2)]">required</span>
-            </span>
+            <span className="text-xs font-semibold">Truck</span>
             <select
               value={values.truckId}
               onChange={(e) => handleTruckChange(e.target.value)}
@@ -887,9 +864,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
 
           {/* To */}
           <label className="block">
-            <span className="text-xs font-semibold">
-              To <span className="font-normal text-[var(--ink-2)]">required</span>
-            </span>
+            <span className="text-xs font-semibold">To</span>
             <select
               value={values.toId}
               onChange={(e) => setValues((p) => ({ ...p, toId: e.target.value }))}

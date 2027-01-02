@@ -671,10 +671,10 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
       const dp = rec.dieselPricePerLiter != null ? Number(rec.dieselPricePerLiter) : (Number(state.branding.defaultDieselPrice) || 1.66);
       const cur = esc(state.branding.currency || 'SAR');
       fields = '<div class="grid g2">'
-        + '<label>Truck<select name="truckId" required>'+tOpts+'</select></label>'
+        + '<label>Truck<select name="truckId">'+tOpts+'</select></label>'
         + '<label>Driver<select name="driverId">'+dOpts+'</select></label>'
         + '<label>From<select name="fromId">'+pOpts(rec.fromId)+'</select></label>'
-        + '<label>To<select name="toId" required>'+pOpts(rec.toId)+'</select></label>'
+        + '<label>To<select name="toId">'+pOpts(rec.toId)+'</select></label>'
         + '<label>Status<select name="status">'+['Planned','Loaded','On the way','Delivered','Cancelled'].map(s=>'<option'+((rec.status||state.branding.defaultTripStatus)===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'
         + '<label>Container<select name="containerId">'+cOpts+'</select></label>'
         + '<label>Customer<input name="customer" value="'+esc(rec.customer||'')+'" /></label>'
@@ -695,7 +695,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
         + '<div id="cost-summary" style="grid-column:1/-1;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:10px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;font-size:12px"></div>'
         + '<label style="grid-column:1/-1">Remarks<textarea name="notes" rows="2">'+esc(rec.notes||'')+'</textarea></label></div>';
     } else if(m.kind==='trucks'){
-      fields = '<div class="grid g2"><label>Plate Number<input name="plate" required value="'+esc(rec.plate||'')+'" /></label>'
+      fields = '<div class="grid g2"><label>Plate Number<input name="plate" value="'+esc(rec.plate||'')+'" /></label>'
         + '<label>Type<input name="type" value="'+esc(rec.type||'')+'" /></label>'
         + '<label>Make & Model<input name="make" value="'+esc(rec.make||'')+'" /></label>'
         + '<label>Year<input name="year" value="'+esc(rec.year||'')+'" /></label>'
@@ -704,7 +704,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
         + '<label>Status<select name="status">'+['Active','In maintenance','Out of service'].map(s=>'<option'+(rec.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'
         + '<label>Trailer Plate<input name="trailer" value="'+esc(rec.trailer||'')+'" /></label></div>';
     } else if(m.kind==='drivers'){
-      fields = '<div class="grid g2"><label>Full Name<input name="name" required value="'+esc(rec.name||'')+'" /></label>'
+      fields = '<div class="grid g2"><label>Full Name<input name="name" value="'+esc(rec.name||'')+'" /></label>'
         + '<label>Iqama / ID<input name="iqama" value="'+esc(rec.iqama||'')+'" /></label>'
         + '<label>Mobile<input name="phone" value="'+esc(rec.phone||'')+'" /></label>'
         + '<label>Nationality<input name="nationality" value="'+esc(rec.nationality||'')+'" /></label>'
@@ -713,7 +713,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
         + '<label>Iqama Expiry<input type="date" name="iqamaExpiry" value="'+esc(rec.iqamaExpiry||'')+'" /></label>'
         + '<label>Status<select name="status">'+['Active','On leave','Inactive'].map(s=>'<option'+(rec.status===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>';
     } else if(m.kind==='containers'){
-      fields = '<div class="grid g2"><label>Container Number<input name="number" required value="'+esc(rec.number||'')+'" placeholder="MSKU1234567" /></label>'
+      fields = '<div class="grid g2"><label>Container Number<input name="number" value="'+esc(rec.number||'')+'" placeholder="MSKU1234567" /></label>'
         + '<label>Size<input name="size" value="'+esc(rec.size||'40ft')+'"/></label>'
         + '<label>Type<input name="type" value="'+esc(rec.type||'Dry')+'"/></label>'
         + '<label>Shipping Line<input name="line" value="'+esc(rec.line||'')+'"/></label></div>';
@@ -722,16 +722,16 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
       const today = new Date().toISOString().slice(0,10);
       fields = '<div class="grid g2">'
         + '<label>Type<select name="type"><option value="income"'+(t==='income'?' selected':'')+'>Incoming / Sale</option><option value="expense"'+(t==='expense'?' selected':'')+'>Outgoing / Expense</option></select></label>'
-        + '<label>Date<input type="date" name="date" required value="'+esc(rec.date||today)+'" /></label>'
-        + '<label>Amount ('+(state.branding.currency||'SAR')+')<input type="number" step="0.01" min="0" name="amount" required value="'+esc(rec.amount||'')+'" /></label>'
-        + '<label>Category<input name="category" required value="'+esc(rec.category||(t==='income'?'Trip Sale':'Other Expense'))+'" placeholder="e.g. Salaries, Office / Rent" /></label>'
-        + '<label style="grid-column:1/-1">Description<input name="title" required value="'+esc(rec.title||'')+'" /></label>'
+        + '<label>Date<input type="date" name="date" value="'+esc(rec.date||today)+'" /></label>'
+        + '<label>Amount ('+(state.branding.currency||'SAR')+')<input type="number" step="0.01" min="0" name="amount" value="'+esc(rec.amount||'')+'" /></label>'
+        + '<label>Category<input name="category" value="'+esc(rec.category||(t==='income'?'Trip Sale':'Other Expense'))+'" placeholder="e.g. Salaries, Office / Rent" /></label>'
+        + '<label style="grid-column:1/-1">Description<input name="title" value="'+esc(rec.title||'')+'" /></label>'
         + '<label>Customer / Payee<input name="party" value="'+esc(rec.party||'')+'" /></label>'
         + '<label>Ref / Invoice #<input name="reference" value="'+esc(rec.reference||'')+'" /></label>'
         + '<label>Payment Method<select name="paymentMethod">'+['Cash','Bank Transfer','Card','Cheque','Credit'].map(s=>'<option'+(rec.paymentMethod===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'
         + '<label>Notes<input name="notes" value="'+esc(rec.notes||'')+'" /></label></div>';
     } else {
-      fields = '<div class="grid g2"><label>Place Name<input name="name" required value="'+esc(rec.name||'')+'" /></label>'
+      fields = '<div class="grid g2"><label>Place Name<input name="name" value="'+esc(rec.name||'')+'" /></label>'
         + '<label>Region<input name="region" value="'+esc(rec.region||'')+'" /></label>'
         + '<label>Type<select name="type">'+['City','Port','Depot','Customer'].map(s=>'<option'+(rec.type===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'
         + '<label>Notes<input name="notes" value="'+esc(rec.notes||'')+'" /></label></div>';
@@ -1314,8 +1314,9 @@ const FALLBACK_HTML_PATH = path.join(__dirname, 'app.html');
 const ICON_PATH = path.join(__dirname, 'icon.png');
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 const PREFERRED_PORT = 47831;
-const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const INITIAL_UPDATE_CHECK_DELAY_MS = 5000;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const INITIAL_UPDATE_CHECK_DELAY_MS = 3000;
+const FOCUS_CHECK_THROTTLE_MS = 60 * 1000;
 const MAX_REDIRECTS = 6;
 const REQUEST_TIMEOUT_MS = 20000;
 const DOWNLOAD_TIMEOUT_MS = 120000;
@@ -1348,6 +1349,8 @@ let updateTimer = null;
 let isApplyingUpdate = false;
 let latestRemoteUpdate = null;
 let promptedBuildId = '';
+let autoApplyAttemptedBuildId = '';
+let lastCheckAt = 0;
 
 function getLiveDistDir() {
   return path.join(app.getPath('userData'), 'live-dist');
@@ -1661,6 +1664,7 @@ async function checkForUpdatesInternal(silent = false) {
       message: 'GitHub update repo is not configured in this kit.',
     };
   }
+  lastCheckAt = Date.now();
   try {
     const sep = feeds.manifestUrl.includes('?') ? '&' : '?';
     const urlWithBust = feeds.manifestUrl + sep + 't=' + Date.now();
@@ -1680,9 +1684,14 @@ async function checkForUpdatesInternal(silent = false) {
             : feeds.zipUrl,
       };
       sendUpdateStatus({ status: 'available', remote: latestRemoteUpdate });
-      // On first launch before live-dist exists, app.html has no React banner — show a native prompt.
-      if (!current.hasLiveBundle) {
-        void promptNativeUpdateIfFallback(latestRemoteUpdate);
+      // Automatically download, apply, and reload in-window (keeping active login intact).
+      if (latestRemoteUpdate.buildId && latestRemoteUpdate.buildId !== autoApplyAttemptedBuildId && !isApplyingUpdate) {
+        autoApplyAttemptedBuildId = latestRemoteUpdate.buildId;
+        setTimeout(() => {
+          if (!isApplyingUpdate && latestRemoteUpdate) {
+            void applyUpdateInternal();
+          }
+        }, 1200);
       }
       return { status: 'available', remote: latestRemoteUpdate };
     }
@@ -1978,6 +1987,11 @@ async function createWindow() {
     updateTimer = setInterval(() => {
       void checkForUpdatesInternal(true);
     }, UPDATE_CHECK_INTERVAL_MS);
+    mainWindow.on('focus', () => {
+      if (Date.now() - lastCheckAt >= FOCUS_CHECK_THROTTLE_MS) {
+        void checkForUpdatesInternal(true);
+      }
+    });
   }
 
   mainWindow.on('closed', () => {

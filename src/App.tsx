@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FileUp, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff } from 'lucide-react';
+import { AlertCircle, Check, DownloadCloud, FileUp, Menu, Plus, Printer, RefreshCw, Save, Search, WifiOff, X } from 'lucide-react';
 import { AccountView } from './components/AccountView';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardView } from './components/DashboardView';
@@ -411,6 +411,82 @@ const MainShell: React.FC = () => {
       )}
 
       {importOpen && <ImportDataModal onClose={() => setImportOpen(false)} />}
+
+      {/* Floating Auto-Update Notification Banner */}
+      {appUpdate.showUpdateBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed right-4 bottom-4 z-50 w-[min(92vw,360px)] rounded-lg border border-[var(--accent)]/40 bg-[var(--surface)] p-4 text-[var(--ink)] shadow-2xl"
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${
+                appUpdate.checkStatus === 'error'
+                  ? 'bg-[var(--bad-soft)] text-[var(--bad)]'
+                  : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
+            >
+              {appUpdate.checkStatus === 'error' ? (
+                <AlertCircle size={17} />
+              ) : appUpdate.checkStatus === 'downloading' || appUpdate.checkStatus === 'applying' ? (
+                <RefreshCw size={17} className="animate-spin" />
+              ) : (
+                <DownloadCloud size={17} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-display text-base font-semibold uppercase tracking-wide leading-tight">
+                  {appUpdate.checkStatus === 'applying'
+                    ? 'Applying update…'
+                    : appUpdate.checkStatus === 'downloading'
+                      ? `Downloading update ${appUpdate.downloadProgress}%`
+                      : appUpdate.checkStatus === 'error'
+                        ? 'Update paused'
+                        : 'New update found'}
+                </p>
+                <button
+                  type="button"
+                  onClick={appUpdate.dismissUpdate}
+                  aria-label="Hide update banner"
+                  className="rounded p-0.5 text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-[var(--ink-2)] leading-snug">
+                {appUpdate.checkStatus === 'applying'
+                  ? 'Restarting automatically with all changes applied — you will stay logged in.'
+                  : appUpdate.checkStatus === 'downloading'
+                    ? 'Installing automatically in the background. No need to close or log in again.'
+                    : appUpdate.checkStatus === 'error'
+                      ? appUpdate.updateError || 'Could not download update right now.'
+                      : `Downloading automatically and restarting — you will stay logged in.${appUpdate.updateTag ? ` (${appUpdate.updateTag})` : ''}`}
+              </p>
+              {appUpdate.checkStatus === 'downloading' && (
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                    style={{ width: `${Math.max(4, appUpdate.downloadProgress)}%` }}
+                  />
+                </div>
+              )}
+              {(appUpdate.checkStatus === 'available' || appUpdate.checkStatus === 'error') && (
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void appUpdate.applyUpdate()}
+                    className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                  >
+                    {appUpdate.checkStatus === 'error' ? 'Retry update' : 'Update now'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (

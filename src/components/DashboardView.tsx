@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Printer } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Calendar, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFleet } from '../context/FleetContext';
 import {
@@ -8,6 +8,7 @@ import {
   dwell,
   fmtCont,
   fmtTs,
+  monthKeyFromTs,
   NEXT_LABEL,
   NEXT_STATUS,
   placeName,
@@ -47,12 +48,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = useFleet();
   const [, setTick] = useState(0);
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+  const userPickedYear = useRef(false);
 
   // Refresh dwell durations every minute
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  const { monthTripCounts, monthLedgerCounts, latestDataYear } = useMemo(() => {
+    const tCounts: Record<string, number> = {};
+    const lCounts: Record<string, number> = {};
+    let maxY = 0;
+    data.trips.forEach((t) => {
+      const ts = t.ts || deliveredTs(t);
+      if (!ts) return;
+      const mk = monthKeyFromTs(ts);
+      tCounts[mk] = (tCounts[mk] || 0) + 1;
+      const y = Number(mk.slice(0, 4));
+      if (y > maxY) maxY = y;
+    });
+    data.ledger.forEach((e) => {
+      if (!e.date || e.date.length < 7) return;
+      const mk = e.date.slice(0, 7);
+      lCounts[mk] = (lCounts[mk] || 0) + 1;
+      const y = Number(mk.slice(0, 4));
+      if (y > maxY) maxY = y;
+    });
+    return { monthTripCounts: tCounts, monthLedgerCounts: lCounts, latestDataYear: maxY };
+  }, [data.trips, data.ledger]);
+
+  useEffect(() => {
+    if (!userPickedYear.current && latestDataYear > 0) {
+      setSelectedYear(latestDataYear);
+    }
+  }, [latestDataYear]);
+
+  const handleSelectMonth = (mk: string) => {
+    setSelectedMonth(mk);
+    if (mk !== 'all') {
+      const y = Number(mk.slice(0, 4));
+      if (y > 0) {
+        userPickedYear.current = true;
+        setSelectedYear(y);
+      }
+    }
+  };
 
   if (!ready) {
     return (
@@ -193,23 +236,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   }
 
+  const isMonthFiltered = selectedMonth !== 'all';
+  const selectedMonthLabel = isMonthFiltered
+    ? (() => {
+        const [y, m] = selectedMonth.split('-').map(Number);
+        if (!y || !m) return selectedMonth;
+        return new Date(y, m - 1, 1).toLocaleDateString('en-US', {
+          month: 'short',
+          year: 'numeric',
+        });
+      })()
+    : 'All months';
+  const selectedMonthLong = isMonthFiltered
+    ? (() => {
+        const [y, m] = selectedMonth.split('-').map(Number);
+        if (!y || !m) return selectedMonth;
+        return new Date(y, m - 1, 1).toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        });
+      })()
+    : '';
+  const monthTrips = isMonthFiltered
+    ? data.trips.filter((t) => {
+        const ts = t.ts || deliveredTs(t);
+        return ts ? monthKeyFromTs(ts) === selectedMonth : false;
+      })
+    : data.trips;
+  const monthLedgerCount = isMonthFiltered ? monthLedgerCounts[selectedMonth] || 0 : data.ledger.length;
+
   const infos = data.trucks.map((t) => ({ t, i: truckInfo(t, derived) }));
   const countStatus = (s: string) => infos.filter((x) => x.i.s === s).length;
-  const onWay = data.trips
+  const onWay = monthTrips
     .filter((t) => t.status === 'On the way')
     .sort((a, b) => sinceTs(a) - sinceTs(b));
-  const loaded = data.trips
+  const loaded = monthTrips
     .filter((t) => t.status === 'Loaded')
     .sort((a, b) => sinceTs(a) - sinceTs(b));
-  const planned = data.trips.filter((t) => t.status === 'Planned');
+  const planned = monthTrips.filter((t) => t.status === 'Planned');
   const standing = infos.filter((x) => x.i.s === 'Standing' || x.i.s === 'Assigned');
   const maint = countStatus('Maintenance') + countStatus('Out of service');
   const sd = startOfDay(Date.now());
-  const delivered = data.trips
+  const delivered = monthTrips
     .filter((t) => t.status === 'Delivered')
     .sort((a, b) => deliveredTs(b) - deliveredTs(a));
   const deliveredToday = delivered.filter((t) => deliveredTs(t) >= sd).length;
   const attention = attentionItems(data, derived);
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   // Group standing trucks by city
   const cityGroups: Record<string, typeof standing> = {};
@@ -289,31 +362,140 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Clickable Month Filter Bar */}
+      <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2.5 sm:px-3.5 sm:py-2.5 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar size={15} className="text-[var(--accent)] shrink-0" />
+            <span className="font-display text-sm font-semibold uppercase tracking-[0.06em] text-[var(--ink)]">
+              Filter by Month
+            </span>
+            <div className="inline-flex items-center rounded-md border border-[var(--line)] bg-[var(--bg)]">
+              <button
+                type="button"
+                onClick={() => {
+                  userPickedYear.current = true;
+                  setSelectedYear((y) => y - 1);
+                }}
+                aria-label="Previous year"
+                className="p-1 text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] rounded-l-md cursor-pointer"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="px-2 font-mono-tab text-xs font-semibold text-[var(--ink)] select-none">
+                {selectedYear}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  userPickedYear.current = true;
+                  setSelectedYear((y) => y + 1);
+                }}
+                aria-label="Next year"
+                className="p-1 text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] rounded-r-md cursor-pointer"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-2)]">
+            {isMonthFiltered ? (
+              <>
+                <span>
+                  Showing <strong className="text-[var(--ink)]">{selectedMonthLong}</strong> ·{' '}
+                  {monthTrips.length} {monthTrips.length === 1 ? 'trip' : 'trips'}
+                  {monthLedgerCount > 0 ? ` · ${monthLedgerCount} ledger` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectMonth('all')}
+                  className="rounded border border-[var(--line)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--surface-2)] cursor-pointer"
+                >
+                  Show all
+                </button>
+              </>
+            ) : (
+              <span>
+                Showing <strong className="text-[var(--ink)]">All months</strong> · {data.trips.length}{' '}
+                {data.trips.length === 1 ? 'trip' : 'trips'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => handleSelectMonth('all')}
+            className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              !isMonthFiltered
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+            }`}
+          >
+            All
+          </button>
+          {MONTH_NAMES.map((name, idx) => {
+            const mk = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
+            const count = (monthTripCounts[mk] || 0) + (monthLedgerCounts[mk] || 0);
+            const tripCount = monthTripCounts[mk] || 0;
+            const active = selectedMonth === mk;
+            return (
+              <button
+                key={mk}
+                type="button"
+                onClick={() => handleSelectMonth(active ? 'all' : mk)}
+                className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : count > 0
+                      ? 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]/60 hover:bg-[var(--accent-soft)]'
+                      : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink-2)]/70 hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                }`}
+                title={`${name} ${selectedYear}${tripCount > 0 ? ` — ${tripCount} trips` : ''}`}
+              >
+                <span>{name}</span>
+                {count > 0 && (
+                  <span
+                    className={`font-mono-tab text-[10px] leading-none ${
+                      active ? 'text-[var(--accent-ink)]/90' : 'text-[var(--accent)]'
+                    }`}
+                  >
+                    {tripCount > 0 ? tripCount : count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* KPI Stat Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--line)] gap-px">
         {[
           {
-            value: countStatus('On the way'),
+            value: isMonthFiltered ? onWay.length : countStatus('On the way'),
             label: 'On the way',
-            sub: 'trucks on the road',
+            sub: isMonthFiltered ? `in ${selectedMonthLabel}` : 'trucks on the road',
             tone: 'text-[var(--accent)]',
           },
           {
-            value: countStatus('Loaded'),
+            value: isMonthFiltered ? loaded.length : countStatus('Loaded'),
             label: 'Loaded',
-            sub: 'waiting to depart',
+            sub: isMonthFiltered ? `in ${selectedMonthLabel}` : 'waiting to depart',
             tone: 'text-[var(--warn)]',
           },
           {
             value: standing.length,
             label: 'Standing',
-            sub: 'available in cities',
+            sub: isMonthFiltered ? 'available right now' : 'available in cities',
             tone: 'text-[var(--ink)]',
           },
           {
-            value: deliveredToday,
-            label: 'Delivered today',
-            sub: `${delivered.length} delivered total`,
+            value: isMonthFiltered ? delivered.length : deliveredToday,
+            label: isMonthFiltered ? 'Delivered' : 'Delivered today',
+            sub: isMonthFiltered ? `in ${selectedMonthLabel}` : `${delivered.length} delivered total`,
             tone: 'text-[var(--ok)]',
           },
           {
@@ -338,7 +520,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Professional Interactive Analytics Charts */}
-      <DashboardCharts data={data} />
+      <DashboardCharts
+        data={data}
+        selectedMonth={selectedMonth}
+        onSelectMonth={handleSelectMonth}
+      />
 
       {/* Main Panels */}
       <div className="grid gap-4 lg:grid-cols-2 items-start">
@@ -355,7 +541,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <ul>{onWay.map((t) => renderTripRow(t, 'on the road'))}</ul>
           ) : (
             <p className="border-t border-[var(--line)] px-4 py-5 text-sm text-[var(--ink-2)]">
-              No trucks on the road right now.
+              {isMonthFiltered
+                ? `No trips on the road for ${selectedMonthLabel}.`
+                : 'No trucks on the road right now.'}
             </p>
           )}
         </section>
@@ -373,7 +561,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <ul>{loaded.map((t) => renderTripRow(t, 'since loading'))}</ul>
           ) : (
             <p className="border-t border-[var(--line)] px-4 py-5 text-sm text-[var(--ink-2)]">
-              No loaded trucks are waiting.
+              {isMonthFiltered
+                ? `No loaded trips waiting for ${selectedMonthLabel}.`
+                : 'No loaded trucks are waiting.'}
             </p>
           )}
         </section>
@@ -487,7 +677,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </ul>
           ) : (
             <p className="border-t border-[var(--line)] px-4 py-5 text-sm text-[var(--ink-2)]">
-              No deliveries recorded yet.
+              {isMonthFiltered
+                ? `No deliveries recorded in ${selectedMonthLabel}.`
+                : 'No deliveries recorded yet.'}
             </p>
           )}
         </section>
@@ -564,16 +756,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </section>
       </div>
 
-      {/* Nov 2026 Driver Incentive & Cash / Online Payment Summary (matches PDF Page 1) */}
+      {/* Driver Incentive & Cash / Online Payment Summary */}
       {data.drivers.length > 0 && data.trips.length > 0 && (
         <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
           <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)]">
             <h2 className="font-display text-xl font-semibold uppercase tracking-[0.06em]">
               Driver Incentive &amp; Payment Summary
+              {isMonthFiltered && (
+                <span className="ml-2 font-mono-tab text-xs font-normal text-[var(--accent)]">
+                  {selectedMonthLabel}
+                </span>
+              )}
             </h2>
             <span className="text-xs text-[var(--ink-2)]">
-              {data.trips.filter((t) => t.customerPaymentMethod === 'Cash').length} Cash trips ·{' '}
-              {data.trips.filter((t) => t.customerPaymentMethod === 'Online / Bank').length} Online / Bank trips
+              {monthTrips.filter((t) => t.customerPaymentMethod === 'Cash').length} Cash trips ·{' '}
+              {monthTrips.filter((t) => t.customerPaymentMethod === 'Online / Bank').length} Online / Bank trips
             </span>
           </header>
           <div className="overflow-x-auto">
@@ -594,7 +791,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   .slice()
                   .sort((a, b) => a.name.localeCompare(b.name))
                   .map((drv) => {
-                    const drvTrips = data.trips.filter(
+                    const drvTrips = monthTrips.filter(
                       (t) => t.driverId === drv.id && t.status !== 'Cancelled'
                     );
                     const totalKm = drvTrips.reduce((s, t) => s + (Number(t.distanceKm) || 0), 0);

@@ -9,8 +9,9 @@ const APP_DIST_DIR = path.join(__dirname, 'app-dist');
 const ICON_PATH = path.join(__dirname, 'icon.png');
 const PRELOAD_PATH = path.join(__dirname, 'preload.cjs');
 const PREFERRED_PORT = 47831;
-const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const INITIAL_UPDATE_CHECK_DELAY_MS = 5000;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const INITIAL_UPDATE_CHECK_DELAY_MS = 3000;
+const FOCUS_CHECK_THROTTLE_MS = 60 * 1000;
 const MAX_REDIRECTS = 6;
 const REQUEST_TIMEOUT_MS = 20000;
 const DOWNLOAD_TIMEOUT_MS = 120000;
@@ -42,6 +43,8 @@ let localUrlGlobal = '';
 let updateTimer = null;
 let isApplyingUpdate = false;
 let latestRemoteUpdate = null;
+let autoApplyAttemptedBuildId = '';
+let lastCheckAt = 0;
 
 function getLiveDistDir() {
   return path.join(app.getPath('userData'), 'live-dist');
@@ -321,6 +324,7 @@ async function checkForUpdatesInternal(silent = false) {
       message: 'GitHub update repo is not configured in this build.',
     };
   }
+  lastCheckAt = Date.now();
   try {
     const urlWithBust = `${feeds.manifestUrl}${feeds.manifestUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
     const remote = await httpsGetJson(urlWithBust);
@@ -339,6 +343,16 @@ async function checkForUpdatesInternal(silent = false) {
             : feeds.zipUrl,
       };
       sendUpdateStatus({ status: 'available', remote: latestRemoteUpdate });
+      // Automatically download, apply, and reload in-window (keeping active login intact).
+      // Guard by buildId so a transient network error never triggers a tight retry loop.
+      if (latestRemoteUpdate.buildId && latestRemoteUpdate.buildId !== autoApplyAttemptedBuildId && !isApplyingUpdate) {
+        autoApplyAttemptedBuildId = latestRemoteUpdate.buildId;
+        setTimeout(() => {
+          if (!isApplyingUpdate && latestRemoteUpdate) {
+            void applyUpdateInternal();
+          }
+        }, 1200);
+      }
       return { status: 'available', remote: latestRemoteUpdate };
     }
     latestRemoteUpdate = null;
@@ -616,6 +630,11 @@ async function createWindow() {
     updateTimer = setInterval(() => {
       void checkForUpdatesInternal(true);
     }, UPDATE_CHECK_INTERVAL_MS);
+    mainWindow.on('focus', () => {
+      if (Date.now() - lastCheckAt >= FOCUS_CHECK_THROTTLE_MS) {
+        void checkForUpdatesInternal(true);
+      }
+    });
   }
 
   mainWindow.on('closed', () => {

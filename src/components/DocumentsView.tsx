@@ -282,15 +282,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     e.preventDefault();
     setFormError('');
     const cleanTitle = title.trim();
-    if (!cleanTitle) return setFormError('Enter a document title.');
-    if (kind === 'link' && !safeHref(url)) {
+    if (url.trim() && !safeHref(url)) {
       return setFormError('Enter a valid URL starting with https://, http://, or /.');
-    }
-    if (kind === 'text' && !textContent.trim() && !notes.trim()) {
-      return setFormError('Paste or enter the text data for this document.');
-    }
-    if ((kind === 'pdf' || kind === 'image') && !pendingDataUrl && !url.trim() && !editingDoc?.hasLocalFile) {
-      return setFormError('Upload a file or enter a direct file URL.');
     }
 
     setSaving(true);

@@ -71,16 +71,11 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
     setError('');
 
     const cleanTitle = title.trim();
-    const numAmount = round2(Number(amount));
-    if (!cleanTitle) return setError('Enter a short description for this entry.');
-    if (!Number.isFinite(numAmount) || numAmount < 0 || amount.trim() === '') {
-      return setError('Enter a valid amount.');
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return setError('Choose a valid date.');
-    }
+    const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : isoDate(Date.now());
+    const rawNum = amount.trim() === '' ? 0 : round2(Number(amount));
+    const numAmount = Number.isFinite(rawNum) && rawNum >= 0 ? rawNum : 0;
 
-    const parsedTs = new Date(`${date}T12:00:00`).getTime();
+    const parsedTs = new Date(`${safeDate}T12:00:00`).getTime();
     const safeTs = Number.isFinite(parsedTs) && parsedTs >= 0 ? parsedTs : Date.now();
     const id = entry ? entry.id : newId('l');
     const now = Date.now();
@@ -88,7 +83,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
     try {
       await putRecord('ledger', id, {
         type,
-        date,
+        date: safeDate,
         ts: safeTs,
         category: (category || (type === 'income' ? 'Other Income' : 'Other Expense')).trim().slice(0, 60),
         title: cleanTitle.slice(0, 160),
@@ -191,7 +186,6 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
               <span className="text-xs font-semibold">Date</span>
               <input
                 type="date"
-                required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none"
@@ -202,7 +196,6 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
               <span className="text-xs font-semibold">Amount ({currency})</span>
               <input
                 type="number"
-                required
                 min="0"
                 step="0.01"
                 value={amount}
@@ -215,7 +208,6 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({
             <label className="block sm:col-span-2">
               <span className="text-xs font-semibold">Description / Title</span>
               <input
-                required
                 maxLength={160}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}

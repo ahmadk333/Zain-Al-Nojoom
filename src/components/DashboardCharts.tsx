@@ -6,6 +6,8 @@ import { FleetData, Trip } from '../types';
 
 interface DashboardChartsProps {
   data: FleetData;
+  selectedMonth?: string;
+  onSelectMonth?: (mk: string) => void;
 }
 
 type PerfView = 'bar' | 'area' | 'trucks';
@@ -513,13 +515,22 @@ const DonutChartSvg: React.FC<{
   );
 };
 
-export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
+export const DashboardCharts: React.FC<DashboardChartsProps> = ({
+  data,
+  selectedMonth: controlledMonth,
+  onSelectMonth,
+}) => {
   const { branding } = useAuth();
   const currency = branding.currency || 'SAR';
 
   const [perfView, setPerfView] = useState<PerfView>('bar');
   const [donutView, setDonutView] = useState<DonutView>('clients');
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [internalMonth, setInternalMonth] = useState<string>('all');
+  const selectedMonth = controlledMonth !== undefined ? controlledMonth : internalMonth;
+  const setSelectedMonth = (mk: string) => {
+    if (onSelectMonth) onSelectMonth(mk);
+    else setInternalMonth(mk);
+  };
 
   const monthOptions = useMemo(() => {
     const keys = new Set<string>();
@@ -536,7 +547,8 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ data }) => {
     return data.trips.filter((t) => {
       if (t.status === 'Cancelled') return false;
       if (selectedMonth === 'all') return true;
-      return monthKeyFromTs(t.ts) === selectedMonth;
+      const ts = t.ts || t.deliveredAt || t.loadedAt || t.departedAt;
+      return ts ? monthKeyFromTs(ts) === selectedMonth : false;
     });
   }, [data.trips, selectedMonth]);
 
