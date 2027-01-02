@@ -30,6 +30,8 @@
         "year": { "type": "string", "maxLength": 10 },
         "trailer": { "type": "string", "maxLength": 40 },
         "baseId": { "type": "string", "maxLength": 128 },
+        "standingPlaceId": { "type": "string", "maxLength": 128 },
+        "standingPlaceAt": { "type": "number" },
         "status": { "type": "string", "enum": ["Active", "In maintenance", "Out of service"] },
         "istimara": { "type": "string", "maxLength": 20 },
         "fahas": { "type": "string", "maxLength": 20 },

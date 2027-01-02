@@ -59,7 +59,7 @@ service cloud.firestore {
     // Validation blueprint: Truck
     function isValidTruck(data, userId) {
       return data.keys().hasAll(['ownerId', 'plate', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'plate', 'type', 'make', 'year', 'trailer', 'baseId', 'status', 'istimara', 'fahas', 'notes', 'sample', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'plate', 'type', 'make', 'year', 'trailer', 'baseId', 'standingPlaceId', 'standingPlaceAt', 'status', 'istimara', 'fahas', 'notes', 'sample', 'createdAt', 'updatedAt'])
         && data.ownerId is string && data.ownerId == userId
         && data.plate is string && data.plate.size() >= 0 && data.plate.size() <= 40
         && optStr(data, 'type', 60)
@@ -67,6 +67,8 @@ service cloud.firestore {
         && optStr(data, 'year', 10)
         && optStr(data, 'trailer', 40)
         && optStr(data, 'baseId', 128)
+        && optStr(data, 'standingPlaceId', 128)
+        && optNum(data, 'standingPlaceAt')
         && data.status in ['Active', 'In maintenance', 'Out of service']
         && optStr(data, 'istimara', 20)
         && optStr(data, 'fahas', 20)
@@ -312,7 +314,7 @@ service cloud.firestore {
           && isValidTruck(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'type', 'make', 'year', 'trailer', 'baseId', 'status', 'istimara', 'fahas', 'notes', 'sample', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'type', 'make', 'year', 'trailer', 'baseId', 'standingPlaceId', 'standingPlaceAt', 'status', 'istimara', 'fahas', 'notes', 'sample', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(truckId);
       }
 

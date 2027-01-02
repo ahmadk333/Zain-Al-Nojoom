@@ -60,6 +60,8 @@ export interface Truck extends BaseRecord {
   year: string;
   trailer: string;
   baseId: string;
+  standingPlaceId?: string;
+  standingPlaceAt?: number;
   status: TruckStatus;
   istimara: string;
   fahas: string;

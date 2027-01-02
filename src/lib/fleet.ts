@@ -295,12 +295,24 @@ export function truckInfo(truck: Truck, derived: DerivedFleet): TruckInfo {
     };
   }
   const lastDel = derived.lastDeliveredTruck[truck.id];
-  const spId = lastDel ? lastDel.toId || '' : truck.baseId && derived.placesById[truck.baseId] ? truck.baseId : '';
-  const spName = lastDel
-    ? placeName(derived, lastDel.toId, lastDel.toName)
-    : truck.baseId && derived.placesById[truck.baseId]
-      ? derived.placesById[truck.baseId].name
-      : '';
+  const lastDelTs = lastDel ? deliveredTs(lastDel) : 0;
+  const hasManualStanding =
+    Boolean(truck.standingPlaceId && derived.placesById[truck.standingPlaceId]) &&
+    (Number(truck.standingPlaceAt) || 0) >= lastDelTs;
+  const spId = hasManualStanding
+    ? truck.standingPlaceId!
+    : lastDel
+      ? lastDel.toId || ''
+      : truck.baseId && derived.placesById[truck.baseId]
+        ? truck.baseId
+        : '';
+  const spName = hasManualStanding
+    ? derived.placesById[truck.standingPlaceId!].name
+    : lastDel
+      ? placeName(derived, lastDel.toId, lastDel.toName)
+      : truck.baseId && derived.placesById[truck.baseId]
+        ? derived.placesById[truck.baseId].name
+        : '';
   const at = spName ? `Standing in ${spName}` : 'Standing, city not set';
   if (open) {
     return {
@@ -310,7 +322,7 @@ export function truckInfo(truck: Truck, derived: DerivedFleet): TruckInfo {
       placeId: spId,
       placeName: spName,
       where: `${at} · next trip to ${placeName(derived, open.toId, open.toName) || '?'}`,
-      since: lastDel ? deliveredTs(lastDel) : 0,
+      since: lastDelTs,
     };
   }
   return {
@@ -319,7 +331,7 @@ export function truckInfo(truck: Truck, derived: DerivedFleet): TruckInfo {
     placeId: spId,
     placeName: spName,
     where: at,
-    since: lastDel ? deliveredTs(lastDel) : 0,
+    since: lastDelTs,
   };
 }
 

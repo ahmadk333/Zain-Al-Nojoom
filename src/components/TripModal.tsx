@@ -199,6 +199,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
   const [error, setError] = useState('');
   const [ackWarnings, setAckWarnings] = useState(false);
   const [warningList, setWarningList] = useState<string[]>([]);
+  const [editingTruckCity, setEditingTruckCity] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const firstRender = useRef(true);
@@ -295,20 +296,6 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
         const n = daysTo(dt);
         if (n !== null && n < 0) w.push(`${t.plate}: ${label} expired on ${fmtDate(dt)}.`);
       });
-      const info = truckInfo(t, derived);
-      if (
-        !trip &&
-        (v.status === 'Loaded' || v.status === 'On the way') &&
-        info.s === 'Standing' &&
-        info.placeId &&
-        v.fromId &&
-        v.fromId !== '__new' &&
-        v.fromId !== info.placeId
-      ) {
-        w.push(
-          `${t.plate} is standing in ${info.placeName}, but this trip starts in ${placeName(derived, v.fromId)}.`
-        );
-      }
     }
 
     if (d) {
@@ -623,6 +610,31 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
         }
       }
 
+      // If creating a new trip from a different city than the truck's last standing city,
+      // automatically update the truck's standing location so future screens reflect the real location.
+      if (!trip && truck && fromP.id) {
+        const currentInfo = truckInfo(truck, derived);
+        if (currentInfo.placeId !== fromP.id) {
+          await putRecord('trucks', truck.id, {
+            plate: truck.plate,
+            type: truck.type,
+            make: truck.make,
+            year: truck.year,
+            trailer: truck.trailer,
+            baseId: truck.baseId,
+            standingPlaceId: fromP.id,
+            standingPlaceAt: now,
+            status: truck.status,
+            istimara: truck.istimara,
+            fahas: truck.fahas,
+            notes: truck.notes,
+            sample: truck.sample,
+            createdAt: truck.createdAt,
+            updatedAt: now,
+          });
+        }
+      }
+
       clearDraft(draftKey);
       showToast(`Trip ${tripNo} saved: ${truck?.plate || ''} · ${values.status.toLowerCase()}.`);
       onClose();
@@ -823,11 +835,68 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
                 <option value={trip.truckId}>{trip.truckPlate} (removed)</option>
               )}
             </select>
-            {selectedTruck && (
-              <small className="mt-1 block text-xs text-[var(--ink-2)]">
-                {truckInfo(selectedTruck, derived).where}
-              </small>
-            )}
+            {selectedTruck && (() => {
+              const info = truckInfo(selectedTruck, derived);
+              const canEditLoc = info.s === 'Standing' || info.s === 'Assigned';
+              const moveTruckToCity = async (placeId: string) => {
+                const now = Date.now();
+                await putRecord('trucks', selectedTruck.id, {
+                  plate: selectedTruck.plate,
+                  type: selectedTruck.type,
+                  make: selectedTruck.make,
+                  year: selectedTruck.year,
+                  trailer: selectedTruck.trailer,
+                  baseId: selectedTruck.baseId,
+                  standingPlaceId: placeId,
+                  standingPlaceAt: now,
+                  status: selectedTruck.status,
+                  istimara: selectedTruck.istimara,
+                  fahas: selectedTruck.fahas,
+                  notes: selectedTruck.notes,
+                  sample: selectedTruck.sample,
+                  createdAt: selectedTruck.createdAt,
+                  updatedAt: now,
+                });
+                if (!trip) {
+                  setValues((p) => ({ ...p, fromId: placeId }));
+                }
+                setEditingTruckCity(false);
+                const newName = placeId ? placeName(derived, placeId) : 'Not set';
+                showToast(`${selectedTruck.plate} location updated to ${newName}.`);
+              };
+              return (
+                <div className="mt-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-2)]">
+                    <span>{info.where}</span>
+                    {canEditLoc && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingTruckCity((v) => !v)}
+                        className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                      >
+                        {editingTruckCity ? 'Done' : 'Edit city'}
+                      </button>
+                    )}
+                  </div>
+                  {canEditLoc && editingTruckCity && (
+                    <select
+                      value={info.placeId || ''}
+                      onChange={(e) => void moveTruckToCity(e.target.value)}
+                      aria-label="Edit truck standing city"
+                      className="w-full rounded-md border border-[var(--accent)]/50 bg-[var(--bg)] px-2.5 py-1.5 text-xs focus:border-[var(--accent)] focus:outline-none"
+                    >
+                      <option value="">Not set</option>
+                      {sortedPlaces.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                          {p.type && p.type !== 'City' ? ` · ${p.type}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })()}
           </label>
 
           {/* Driver */}
@@ -1687,7 +1756,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
             type="submit"
             className="rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] cursor-pointer"
           >
-            {ackWarnings ? 'Save anyway' : trip ? 'Save & close' : 'Create trip'}
+            {trip ? 'Save & close' : 'Create trip'}
           </button>
         </div>
       </form>

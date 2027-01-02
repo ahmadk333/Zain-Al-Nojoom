@@ -45,7 +45,7 @@ const SCHEMAS: Record<EntityKind, { one: string; uniqueKey: string; uniqueLabel:
       { key: 'make', label: 'Make and model', placeholder: 'Volvo FH 460' },
       { key: 'year', label: 'Year', type: 'number', placeholder: '2022' },
       { key: 'trailer', label: 'Trailer number', mono: true, placeholder: 'If trailer has its own plate' },
-      { key: 'baseId', label: 'Home base city', type: 'place', hint: 'Where the truck stands before its first delivery' },
+      { key: 'baseId', label: 'Standing / home base city', type: 'place', hint: 'Current city where this truck stands (editable anytime)' },
       { key: 'status', label: 'Status', type: 'select', defaultVal: 'Active', options: ['Active', 'In maintenance', 'Out of service'] },
       { key: 'istimara', label: 'Istimara expiry', type: 'date' },
       { key: 'fahas', label: 'Fahas expiry', type: 'date' },
@@ -195,11 +195,21 @@ export const EntityModal: React.FC<EntityModalProps> = ({ kind, recordId, onClos
 
     timerRef.current = window.setTimeout(async () => {
       try {
+        const extraTruckLoc =
+          kind === 'trucks' && cleaned.baseId !== String(existing.baseId || '')
+            ? { standingPlaceId: cleaned.baseId, standingPlaceAt: Date.now() }
+            : kind === 'trucks' && existing.standingPlaceId
+              ? {
+                  standingPlaceId: String(existing.standingPlaceId),
+                  standingPlaceAt: Number(existing.standingPlaceAt) || 0,
+                }
+              : {};
         await putRecord(
           kind,
           existing.id,
           {
             ...cleaned,
+            ...extraTruckLoc,
             sample: Boolean(existing.sample),
             createdAt: Number(existing.createdAt) || Date.now(),
             updatedAt: Date.now(),
@@ -229,11 +239,21 @@ export const EntityModal: React.FC<EntityModalProps> = ({ kind, recordId, onClos
     }
     const id = existing ? existing.id : newId(kind[0]);
     try {
+      const extraTruckLoc =
+        kind === 'trucks' && (!existing || cleaned.baseId !== String(existing.baseId || ''))
+          ? { standingPlaceId: cleaned.baseId, standingPlaceAt: Date.now() }
+          : kind === 'trucks' && existing?.standingPlaceId
+            ? {
+                standingPlaceId: String(existing.standingPlaceId),
+                standingPlaceAt: Number(existing.standingPlaceAt) || 0,
+              }
+            : {};
       await putRecord(
         kind,
         id,
         {
           ...cleaned,
+          ...extraTruckLoc,
           sample: existing ? Boolean(existing.sample) : false,
           createdAt: existing ? Number(existing.createdAt) || Date.now() : Date.now(),
           updatedAt: Date.now(),
