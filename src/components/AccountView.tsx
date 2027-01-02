@@ -28,7 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFleet } from '../context/FleetContext';
 import { UpdateCheckStatus } from '../hooks/useAppUpdate';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { fmtFullDateTime } from '../lib/fleet';
+import { fmtFullDateTime, nextWaybillFromBase } from '../lib/fleet';
 import { exportJsonBackup } from '../lib/localStore';
 import {
   downloadElectronStarter,
@@ -1748,6 +1748,47 @@ export const AccountView: React.FC<AccountViewProps> = ({
               className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none"
             />
           </label>
+        </div>
+
+        <div className="pt-3 border-t border-[var(--line)] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-sm font-medium">Waybill / Reference auto-numbering</span>
+              <span className="block text-xs text-[var(--ink-2)]">
+                Set your company&apos;s starting number once — every new trip gets the next number in sequence automatically.
+              </span>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={branding.waybillAuto !== false}
+                onChange={(e) => handleBrandingChange({ waybillAuto: e.target.checked })}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              Auto-assign on new trip
+            </label>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3 items-end">
+            <label className="block">
+              <span className="text-xs font-semibold">Starting / company waybill number</span>
+              <input
+                value={branding.waybillStart || ''}
+                onChange={(e) => handleBrandingChange({ waybillStart: e.target.value })}
+                placeholder="e.g. WB-1001, ZN-2027-001, or 5000"
+                className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none"
+              />
+            </label>
+            <div className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs">
+              <span className="block text-[var(--ink-2)]">Next new trip will get</span>
+              <strong className="font-mono-tab text-sm text-[var(--accent)]">
+                {branding.waybillAuto === false
+                  ? 'Manual (auto off)'
+                  : branding.waybillStart
+                    ? nextWaybillFromBase(branding.waybillStart, data.trips) || 'Add digits (e.g. WB-1001)'
+                    : 'Not set yet'}
+              </strong>
+            </div>
+          </div>
         </div>
       </section>
 

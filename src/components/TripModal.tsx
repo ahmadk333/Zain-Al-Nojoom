@@ -19,8 +19,10 @@ import {
   generateTripNo,
   isoCheck,
   newId,
+  nextWaybillFromBase,
   normCont,
   OPEN_STATUSES,
+  parseWaybillSequence,
   placeName,
   routeText,
   STATUS_STAMP,
@@ -97,8 +99,14 @@ interface TripFormValues {
 
 export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, onPrint }) => {
   const { data, derived, putRecord, deleteRecord, showToast } = useFleet();
-  const { profile, branding } = useAuth();
+  const { profile, branding, updateBranding } = useAuth();
   const autoSaveEnabled = profile?.autoSave !== false;
+
+  const autoWaybillEnabled = branding.waybillAuto !== false;
+  const suggestedNextWaybill = useMemo(() => {
+    if (!autoWaybillEnabled || !branding.waybillStart) return '';
+    return nextWaybillFromBase(branding.waybillStart, data.trips);
+  }, [autoWaybillEnabled, branding.waybillStart, data.trips]);
 
   const draftKey = trip ? `trip_${trip.id}` : 'trip_new';
 
@@ -116,7 +124,7 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
       newCont: '',
       customer: trip?.customer || '',
       cargo: trip?.cargo || '',
-      reference: trip?.reference || '',
+      reference: trip?.reference || (!trip && autoWaybillEnabled && branding.waybillStart ? nextWaybillFromBase(branding.waybillStart, data.trips) : ''),
       loadedAt: toLocalInput(trip?.loadedAt),
       departedAt: toLocalInput(trip?.departedAt),
       deliveredAt: toLocalInput(trip?.deliveredAt),
@@ -164,7 +172,11 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
     if (!trip) {
       const savedDraft = loadDraft<TripFormValues>(draftKey);
       if (savedDraft && !defaults?.truckId && !defaults?.driverId && !defaults?.contId) {
-        return { ...base, ...savedDraft };
+        return {
+          ...base,
+          ...savedDraft,
+          reference: savedDraft.reference || base.reference,
+        };
       }
       // Smart auto-fill from truck when opened via plate button
       if (base.truckId) {
@@ -596,6 +608,20 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
         createdAt: trip ? trip.createdAt : now,
         updatedAt: now,
       });
+
+      const savedRef = values.reference.trim();
+      if (!trip && autoWaybillEnabled && savedRef && parseWaybillSequence(savedRef)) {
+        const curBase = parseWaybillSequence(branding.waybillStart || '');
+        const newSeq = parseWaybillSequence(savedRef);
+        const seriesChanged =
+          !curBase ||
+          !newSeq ||
+          curBase.prefix.toLowerCase() !== newSeq.prefix.toLowerCase() ||
+          curBase.suffix.toLowerCase() !== newSeq.suffix.toLowerCase();
+        if (seriesChanged || savedRef !== suggestedNextWaybill) {
+          updateBranding({ waybillStart: savedRef, waybillAuto: true });
+        }
+      }
 
       clearDraft(draftKey);
       showToast(`Trip ${tripNo} saved: ${truck?.plate || ''} · ${values.status.toLowerCase()}.`);
@@ -1042,12 +1068,48 @@ export const TripModal: React.FC<TripModalProps> = ({ trip, defaults, onClose, o
           </label>
 
           <label className="block">
-            <span className="text-xs font-semibold">Waybill or reference</span>
+            <span className="flex items-center justify-between gap-2 text-xs font-semibold">
+              <span>Waybill or reference</span>
+              {!trip && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (suggestedNextWaybill) {
+                      setValues((p) => ({ ...p, reference: suggestedNextWaybill }));
+                    } else if (values.reference.trim() && parseWaybillSequence(values.reference.trim())) {
+                      const saved = values.reference.trim();
+                      updateBranding({ waybillStart: saved, waybillAuto: true });
+                      showToast(`Waybill sequence set from ${saved}. Next trip will follow automatically.`);
+                    }
+                  }}
+                  className="font-normal text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
+                  title={
+                    suggestedNextWaybill
+                      ? `Fill next number (${suggestedNextWaybill})`
+                      : 'Set this number as the starting company sequence'
+                  }
+                >
+                  {suggestedNextWaybill ? `Auto: ${suggestedNextWaybill}` : 'Set as sequence'}
+                </button>
+              )}
+            </span>
             <input
               value={values.reference}
               onChange={(e) => setValues((p) => ({ ...p, reference: e.target.value }))}
+              placeholder={
+                !trip && !branding.waybillStart
+                  ? 'e.g. WB-1001 or ZN-001 (auto-increments next trip)'
+                  : undefined
+              }
               className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 font-mono-tab text-sm focus:border-[var(--accent)] focus:outline-none"
             />
+            {!trip && (
+              <small className="mt-1 block text-[11px] text-[var(--ink-2)]">
+                {branding.waybillStart && autoWaybillEnabled
+                  ? `Auto-sequence active (base: ${branding.waybillStart}). Edit anytime to start a new series.`
+                  : 'Enter your company starting number once — every new trip will continue automatically.'}
+              </small>
+            )}
           </label>
 
           <label className="block">

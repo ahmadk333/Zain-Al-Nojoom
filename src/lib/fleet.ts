@@ -421,6 +421,67 @@ export function generateTripNo(ts: number): string {
   return `TR-${isoDate(ts).slice(2).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
 
+export interface ParsedWaybillSeq {
+  prefix: string;
+  digits: string;
+  num: number;
+  width: number;
+  suffix: string;
+}
+
+/**
+ * Splits a company waybill/reference string into prefix + trailing numeric sequence + suffix.
+ * Examples: "1001" -> "", "1001", ""; "WB-2027-001" -> "WB-2027-", "001", ""; "WB-001-A" -> "WB-", "001", "-A".
+ */
+export function parseWaybillSequence(value: string): ParsedWaybillSeq | null {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return null;
+  const m = /^(.*?)(\d+)([^\d]*)$/.exec(trimmed);
+  if (!m) return null;
+  const digits = m[2];
+  const num = Number.parseInt(digits, 10);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return {
+    prefix: m[1],
+    digits,
+    num,
+    width: digits.length,
+    suffix: m[3],
+  };
+}
+
+export function formatWaybillSequence(
+  prefix: string,
+  num: number,
+  width: number,
+  suffix: string
+): string {
+  return `${prefix}${String(Math.max(0, num)).padStart(width, '0')}${suffix}`;
+}
+
+/**
+ * Returns the next unused waybill/reference number in sequence based on the client's starting value
+ * and all existing trips sharing the same prefix and suffix.
+ */
+export function nextWaybillFromBase(
+  baseRef: string,
+  trips: Array<Pick<Trip, 'reference'>>
+): string {
+  const base = parseWaybillSequence(baseRef);
+  if (!base) return '';
+  const pLower = base.prefix.toLowerCase();
+  const sLower = base.suffix.toLowerCase();
+  let maxNum = base.num - 1;
+  for (const t of trips) {
+    const parsed = parseWaybillSequence(t.reference || '');
+    if (!parsed) continue;
+    if (parsed.prefix.toLowerCase() === pLower && parsed.suffix.toLowerCase() === sLower) {
+      if (parsed.num > maxNum) maxNum = parsed.num;
+    }
+  }
+  return formatWaybillSequence(base.prefix, maxNum + 1, base.width, base.suffix);
+}
+
 export const DEFAULT_FUEL_RATE_PER_KM = 0.69;
 export const DEFAULT_DIESEL_PRICE = 1.66;
 export const DEFAULT_CURRENCY = 'SAR';

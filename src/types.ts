@@ -289,6 +289,8 @@ export interface AppBranding {
   fontFamily?: FontPresetId;
   fontSize?: FontScaleId;
   driverAppUrl?: string;
+  waybillStart?: string;
+  waybillAuto?: boolean;
 }
 
 export interface UserProfile {

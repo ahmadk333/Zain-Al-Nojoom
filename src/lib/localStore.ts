@@ -41,6 +41,8 @@ export const DEFAULT_BRANDING: AppBranding = {
   fontFamily: 'default',
   fontSize: 'normal',
   driverAppUrl: '',
+  waybillStart: '',
+  waybillAuto: true,
 };
 
 export function loadBranding(): AppBranding {
@@ -166,6 +168,8 @@ export function loadBranding(): AppBranding {
       fontFamily,
       fontSize,
       driverAppUrl: typeof parsed.driverAppUrl === 'string' ? parsed.driverAppUrl.trim() : '',
+      waybillStart: typeof parsed.waybillStart === 'string' ? parsed.waybillStart.trim() : '',
+      waybillAuto: typeof parsed.waybillAuto === 'boolean' ? parsed.waybillAuto : true,
     };
   } catch {
     return { ...DEFAULT_BRANDING };
